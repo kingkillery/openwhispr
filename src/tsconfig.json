@@ -7,6 +7,8 @@
     "jsx": "react-jsx",
     "strict": false,
     "noEmit": true,
+    "incremental": true,
+    "tsBuildInfoFile": "../node_modules/.cache/tsc/typecheck.tsbuildinfo",
     "allowImportingTsExtensions": true,
     "allowJs": true,
     "checkJs": false,

@@ -8,6 +8,8 @@ import {
   CONFIGURED_PLANNER_JSON_INSTRUCTION,
   CONFIGURED_PLANNER_RESPONSE_SCHEMA,
   SHARED_PLANNER_INSTRUCTION,
+  formatDesktopActionOutcome,
+  formatShortActionId,
   getConfiguredDesktopPlannerPrompt,
   getConfiguredPlannerIdentity,
   isConfiguredModelRetired,
@@ -1165,5 +1167,43 @@ describe("configured desktop action planner", () => {
         manifestVersion: getRegistryVersion() + 1,
       });
     }
+  });
+
+  it("matches pk-suite formatShortActionId on full UUIDs and formats not_logged/log_unknown HUD suffixes", () => {
+    const uuid = "550e8400-e29b-41d4-a716-446655440000";
+    assert.equal(formatShortActionId(uuid), "6655440000");
+    assert.equal(formatShortActionId("act:bad/chars!abc_123-xyz"), "bc_123-xyz");
+
+    const notLoggedText = formatDesktopActionOutcome({
+      state: "verified",
+      turnId: "turn-1",
+      actionId: uuid,
+      code: "device_status_ok",
+      targetAlias: "pk",
+      evidenceCode: "device_status_ok",
+      boardStatus: "not_logged",
+      preview: null,
+      requiresApproval: false,
+    });
+    assert.equal(
+      notLoggedText,
+      "Completed on pk: device_status_ok (6655440000). [Activity not logged to Agent Board]"
+    );
+
+    const unknownText = formatDesktopActionOutcome({
+      state: "verified",
+      turnId: "turn-2",
+      actionId: uuid,
+      code: "device_status_ok",
+      targetAlias: "pk",
+      evidenceCode: "device_status_ok",
+      boardStatus: "log_unknown",
+      preview: null,
+      requiresApproval: false,
+    });
+    assert.equal(
+      unknownText,
+      "Completed on pk: device_status_ok (6655440000). [Agent Board logging status unknown]"
+    );
   });
 });

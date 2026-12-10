@@ -113,6 +113,7 @@ class SelectionManager {
     textEditMonitor,
     platform = process.platform,
     now = Date.now,
+    _spawnStrictHelper = null,
   } = {}) {
     this.clipboardManager = clipboardManager;
     this.textEditMonitor = textEditMonitor;
@@ -127,6 +128,9 @@ class SelectionManager {
     this._lastTargetCaptureAt = 0;
     this._atspiCooldownUntil = 0;
     this._atspiProbeGeneration = 0;
+    this._spawnStrictHelper =
+      typeof _spawnStrictHelper === "function" ? _spawnStrictHelper : null;
+    this._strictVerifiedBinary = null;
   }
 
   async captureTarget({ force = false } = {}) {
@@ -977,85 +981,468 @@ class SelectionManager {
     return !!a && !!b && a.kind === b.kind && String(a.id ?? a.pid) === String(b.id ?? b.pid);
   }
 
+  _resolveStrictHelperBinaryPath() {
+    const resolved = this.textEditMonitor?.resolveBinary?.();
+    if (typeof resolved === "string" && resolved.length > 0) return resolved;
+    if (resolved && typeof resolved.command === "string" && resolved.command.length > 0) {
+      return resolved.command;
+    }
+    return null;
+  }
+
+  _defaultSpawnStrictHelper(binaryPath, args, { stdin = "", timeoutMs = 1200 } = {}) {
+    const MAX_STDOUT_BYTES = 64 * 1024;
+    return new Promise((resolve) => {
+      let settled = false;
+      let timedOut = false;
+      let stdoutBytes = 0;
+      const chunks = [];
+
+      let child;
+      try {
+        child = spawn(binaryPath, args, {
+          stdio: ["pipe", "pipe", "pipe"],
+          windowsHide: true,
+          shell: false,
+        });
+      } catch (error) {
+        resolve({ status: null, stdout: "", timedOut: false, error });
+        return;
+      }
+
+      const finish = (status, error = null) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve({
+          status,
+          stdout: Buffer.concat(chunks).toString("utf8"),
+          timedOut,
+          error,
+        });
+      };
+
+      const timer = setTimeout(() => {
+        timedOut = true;
+        try {
+          child.kill();
+        } catch {}
+        finish(null, null);
+      }, timeoutMs);
+
+      child.stdout?.on("data", (chunk) => {
+        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        const remaining = MAX_STDOUT_BYTES - stdoutBytes;
+        if (remaining <= 0) return;
+        if (buf.length <= remaining) {
+          chunks.push(buf);
+          stdoutBytes += buf.length;
+        } else {
+          chunks.push(buf.subarray(0, remaining));
+          stdoutBytes += remaining;
+        }
+      });
+
+      // Drain stderr without retaining or logging content.
+      child.stderr?.on("data", () => {});
+      child.stdin?.on("error", () => {});
+
+      child.on("error", (error) => {
+        finish(null, error);
+      });
+
+      child.on("close", (code) => {
+        finish(typeof code === "number" ? code : null, null);
+      });
+
+      try {
+        if (typeof stdin === "string" && stdin.length > 0) {
+          child.stdin?.write(stdin, "utf8");
+        }
+        child.stdin?.end();
+      } catch {}
+    });
+  }
+
+  _runStrictHelper(binaryPath, args, options) {
+    if (typeof this._spawnStrictHelper === "function") {
+      return this._spawnStrictHelper(binaryPath, args, options);
+    }
+    return this._defaultSpawnStrictHelper(binaryPath, args, options);
+  }
+
+  async _ensureStrictHelperBinary() {
+    const binaryPath = this._resolveStrictHelperBinaryPath();
+    if (!binaryPath) return null;
+    if (this._strictVerifiedBinary === binaryPath) return binaryPath;
+    try {
+      const res = await this._runStrictHelper(binaryPath, ["--strict-notepad-capabilities"], {
+        stdin: "",
+        timeoutMs: 1200,
+      });
+      if (
+        res &&
+        !res.timedOut &&
+        !res.error &&
+        res.status === 0 &&
+        typeof res.stdout === "string" &&
+        res.stdout.trim() === "STRICT_NOTEPAD_V1"
+      ) {
+        this._strictVerifiedBinary = binaryPath;
+        return binaryPath;
+      }
+    } catch {}
+    return null;
+  }
+
+  _encodeStrictLenField(value) {
+    const str = String(value);
+    return `${Buffer.byteLength(str, "utf8")}:${str}\n`;
+  }
+
+  _isAllowedStrictEditorClass(editorClass) {
+    if (typeof editorClass !== "string") return false;
+    const lower = editorClass.toLowerCase();
+    return (
+      lower === "edit" ||
+      lower === "richeditd2dpt" ||
+      lower === "richedit50w" ||
+      lower === "richedit20w"
+    );
+  }
+
+  _isPositiveDecimalString(value) {
+    return typeof value === "string" && /^[1-9][0-9]*$/.test(value);
+  }
+
+  _parseStrictNotepadSnapshot(rawStdout) {
+    if (typeof rawStdout !== "string") return null;
+    const trimmed = rawStdout.trim();
+    if (!trimmed || trimmed === "null") return null;
+    let parsed;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      return null;
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    if (parsed.schema !== "STRICT_NOTEPAD_V1") return null;
+    if (
+      typeof parsed.exeBasename !== "string" ||
+      parsed.exeBasename.toLowerCase() !== "notepad.exe"
+    ) {
+      return null;
+    }
+    if (
+      !this._isPositiveDecimalString(parsed.hwnd) ||
+      !this._isPositiveDecimalString(parsed.editorHwnd) ||
+      !this._isPositiveDecimalString(parsed.processStartTime)
+    ) {
+      return null;
+    }
+    if (!Number.isSafeInteger(parsed.pid) || parsed.pid <= 0) return null;
+    if (!this._isAllowedStrictEditorClass(parsed.editorClass)) return null;
+    if (
+      typeof parsed.editorRuntimeId !== "string" ||
+      parsed.editorRuntimeId.trim().length === 0 ||
+      typeof parsed.documentRuntimeId !== "string" ||
+      parsed.documentRuntimeId.trim().length === 0
+    ) {
+      return null;
+    }
+    if (
+      parsed.editable !== true ||
+      parsed.isPassword !== false ||
+      parsed.isReadOnly !== false ||
+      parsed.selectionCollapsed !== true
+    ) {
+      return null;
+    }
+    if (
+      !Number.isSafeInteger(parsed.caretOffset) ||
+      !Number.isSafeInteger(parsed.textLength) ||
+      parsed.caretOffset < 0 ||
+      parsed.textLength < 0 ||
+      parsed.caretOffset > parsed.textLength ||
+      parsed.textLength > 1048576
+    ) {
+      return null;
+    }
+    if (
+      typeof parsed.valueSha256 !== "string" ||
+      !/^[0-9a-f]{64}$/.test(parsed.valueSha256)
+    ) {
+      return null;
+    }
+    const documentTitle =
+      typeof parsed.documentTitle === "string" && parsed.documentTitle.length > 0
+        ? parsed.documentTitle
+        : "Untitled";
+
+    return Object.freeze({
+      kind: "win32-notepad-strict",
+      appName: "Notepad",
+      exeName: "notepad.exe",
+      documentTitle,
+      hwnd: parsed.hwnd,
+      editorHwnd: parsed.editorHwnd,
+      editorClass: parsed.editorClass,
+      pid: parsed.pid,
+      processStartTime: parsed.processStartTime,
+      editorRuntimeId: parsed.editorRuntimeId,
+      documentRuntimeId: parsed.documentRuntimeId,
+      caretOffset: parsed.caretOffset,
+      textLength: parsed.textLength,
+      valueSha256: parsed.valueSha256,
+    });
+  }
+
+  _isValidStrictCapturedTarget(target) {
+    if (!target || typeof target !== "object") return false;
+    if (target.kind !== "win32-notepad-strict") return false;
+    if (typeof target.exeName !== "string" || target.exeName.toLowerCase() !== "notepad.exe") {
+      return false;
+    }
+    if (
+      !this._isPositiveDecimalString(target.hwnd) ||
+      !this._isPositiveDecimalString(target.editorHwnd) ||
+      !this._isPositiveDecimalString(target.processStartTime)
+    ) {
+      return false;
+    }
+    if (!Number.isSafeInteger(target.pid) || target.pid <= 0) return false;
+    if (!this._isAllowedStrictEditorClass(target.editorClass)) return false;
+    if (
+      typeof target.editorRuntimeId !== "string" ||
+      target.editorRuntimeId.trim().length === 0 ||
+      typeof target.documentRuntimeId !== "string" ||
+      target.documentRuntimeId.trim().length === 0
+    ) {
+      return false;
+    }
+    if (
+      !Number.isSafeInteger(target.caretOffset) ||
+      !Number.isSafeInteger(target.textLength) ||
+      target.caretOffset < 0 ||
+      target.textLength < 0 ||
+      target.caretOffset > target.textLength ||
+      target.textLength > 1048576
+    ) {
+      return false;
+    }
+    if (typeof target.valueSha256 !== "string" || !/^[0-9a-f]{64}$/.test(target.valueSha256)) {
+      return false;
+    }
+    return true;
+  }
+
+  _strictTargetsMatch(a, b) {
+    return (
+      a.hwnd === b.hwnd &&
+      a.editorHwnd === b.editorHwnd &&
+      a.pid === b.pid &&
+      a.processStartTime === b.processStartTime &&
+      a.editorClass === b.editorClass &&
+      a.editorRuntimeId === b.editorRuntimeId &&
+      a.documentRuntimeId === b.documentRuntimeId &&
+      a.caretOffset === b.caretOffset &&
+      a.textLength === b.textLength &&
+      a.valueSha256 === b.valueSha256
+    );
+  }
+
   /**
    * Strict V1 Windows Notepad target capture for local desktop actions.
    * Retains HWND, PID, process start identity, document/editor identity,
-   * editable/selection/caret anchor, and local change witness.
+   * editable/selection/caret anchor, and local SHA-256 change witness.
    */
   async captureStrictDesktopTarget() {
     if (this.platform !== "win32") return null;
-    const raw =
-      typeof this._strictProbeFn === "function"
-        ? await this._strictProbeFn()
-        : await this.captureTarget?.({ force: true });
-    if (!raw || typeof raw !== "object") return null;
-    const exeName = String(raw.exeName || raw.appName || "").toLowerCase();
-    if (!exeName.includes("notepad")) return null;
-    if (raw.isPassword || raw.readOnly || raw.hasSelection) return null;
-    if (raw.editable === false) return null;
-    const hwnd = raw.hwnd ?? raw.id ?? null;
-    const pid = raw.pid ?? null;
-    if (!hwnd || !pid) return null;
-    return {
-      kind: "win32-notepad-strict",
-      hwnd: String(hwnd),
-      pid: Number(pid),
-      processStartId: raw.processStartId ? String(raw.processStartId) : `${pid}`,
-      exeName: "notepad.exe",
-      appName: "Notepad",
-      documentTitle: typeof raw.documentTitle === "string" ? raw.documentTitle : typeof raw.title === "string" ? raw.title : "Untitled",
-      editorIdentity: raw.editorIdentity ? String(raw.editorIdentity) : `${hwnd}:${pid}`,
-      caretAnchor: raw.caretAnchor ?? null,
-      changeWitness: raw.changeWitness ?? null,
-    };
+    const binaryPath = await this._ensureStrictHelperBinary();
+    if (!binaryPath) return null;
+    let res;
+    try {
+      res = await this._runStrictHelper(binaryPath, ["--strict-notepad-capture"], {
+        stdin: "",
+        timeoutMs: 1200,
+      });
+    } catch {
+      return null;
+    }
+    if (!res || res.timedOut || res.error || res.status !== 0 || typeof res.stdout !== "string") {
+      return null;
+    }
+    return this._parseStrictNotepadSnapshot(res.stdout);
   }
 
   /**
    * Strict V1 Windows Notepad paste. Revalidates HWND, PID, process start identity,
-   * and editor/document identity immediately before insertion. Never claims verified
-   * from a clipboard write alone; never returns surrounding text.
+   * editor/document identity, collapsed selection, caret offset, and value witness
+   * before atomic native EM_REPLACESEL insertion and postcondition verification.
+   * Never touches clipboard, SendInput, or SetForegroundWindow.
    */
-  async pasteStrictDesktopTarget(capturedTarget, text) {
-    if (this.platform !== "win32" || !capturedTarget || capturedTarget.kind !== "win32-notepad-strict") {
-      return { status: "failed", evidenceCode: "invalid_captured_target" };
-    }
-    const current = await this.captureStrictDesktopTarget();
-    if (!current) {
-      return { status: "failed", evidenceCode: "target_unavailable" };
+  async pasteStrictDesktopTarget(capturedTarget, text, { signal } = {}) {
+    if (signal?.aborted) {
+      return { status: "failed", evidenceCode: "cancelled_before_dispatch", dispatched: false };
     }
     if (
-      current.hwnd !== capturedTarget.hwnd ||
-      current.pid !== capturedTarget.pid ||
-      current.processStartId !== capturedTarget.processStartId ||
-      current.editorIdentity !== capturedTarget.editorIdentity
+      this.platform !== "win32" ||
+      !this._isValidStrictCapturedTarget(capturedTarget) ||
+      typeof text !== "string" ||
+      text.length === 0 ||
+      text.length > 2000 ||
+      text.includes("\0")
     ) {
-      return { status: "failed", evidenceCode: "target_changed" };
+      return { status: "failed", evidenceCode: "target_unavailable", dispatched: false };
     }
-    if (typeof this._strictInsertFn === "function") {
-      return this._strictInsertFn(capturedTarget, text);
+
+    const binaryPath = await this._ensureStrictHelperBinary();
+    if (signal?.aborted) {
+      return { status: "failed", evidenceCode: "cancelled_before_dispatch", dispatched: false };
     }
-    if (!this.clipboardManager || typeof this.clipboardManager.pasteText !== "function") {
-      return { status: "failed", evidenceCode: "paste_helper_unavailable" };
+    if (!binaryPath) {
+      return { status: "failed", evidenceCode: "target_unavailable", dispatched: false };
     }
-    const original = this.clipboardManager._snapshotClipboard?.();
-    const baseline = new Set(this.clipboardManager._readClipboardTextAll?.() || []);
+
+    // Phase 1: JS-level pre-dispatch recapture and identity/caret/witness comparison.
+    const waitFgStdin =
+      "WAIT_FG_V1\n" +
+      this._encodeStrictLenField(String(process.pid)) +
+      this._encodeStrictLenField(capturedTarget.hwnd);
+    let captureRes;
     try {
-      await this.clipboardManager.pasteText(text, {
-        target: { kind: "hwnd", id: capturedTarget.hwnd, pid: capturedTarget.pid },
+      captureRes = await this._runStrictHelper(binaryPath, ["--strict-notepad-capture"], {
+        stdin: waitFgStdin,
+        timeoutMs: 1300,
       });
     } catch {
-      this._restoreClipboardIfOurs(original, [text], baseline);
-      return { status: "uncertain", evidenceCode: "notepad_paste_uncertain" };
+      if (signal?.aborted) {
+        return { status: "failed", evidenceCode: "cancelled_before_dispatch", dispatched: false };
+      }
+      return { status: "failed", evidenceCode: "target_unavailable", dispatched: false };
     }
-    this._restoreClipboardIfOurs(original, [text], baseline);
-    // Re-probe witness if available; without a readable postcondition witness, report uncertain.
-    if (typeof this._strictVerifyFn === "function") {
-      const verified = await this._strictVerifyFn(capturedTarget, text);
-      return verified
-        ? { status: "verified", evidenceCode: "notepad_paste_verified" }
-        : { status: "uncertain", evidenceCode: "notepad_paste_uncertain" };
+
+    if (signal?.aborted) {
+      return { status: "failed", evidenceCode: "cancelled_before_dispatch", dispatched: false };
     }
-    return { status: "uncertain", evidenceCode: "notepad_paste_postcondition_unverified" };
+    if (
+      !captureRes ||
+      captureRes.timedOut ||
+      captureRes.error ||
+      captureRes.status !== 0 ||
+      typeof captureRes.stdout !== "string"
+    ) {
+      return { status: "failed", evidenceCode: "target_unavailable", dispatched: false };
+    }
+
+    const trimmedCapture = captureRes.stdout.trim();
+    if (trimmedCapture && trimmedCapture !== "null") {
+      try {
+        const rawCapture = JSON.parse(trimmedCapture);
+        if (
+          rawCapture &&
+          typeof rawCapture === "object" &&
+          rawCapture.schema === "STRICT_NOTEPAD_V1" &&
+          rawCapture.veto === "wrong_foreground"
+        ) {
+          return { status: "failed", evidenceCode: "target_changed", dispatched: false };
+        }
+      } catch {
+        return { status: "failed", evidenceCode: "target_unavailable", dispatched: false };
+      }
+    }
+
+    const current = this._parseStrictNotepadSnapshot(captureRes.stdout);
+    if (!current) {
+      return { status: "failed", evidenceCode: "target_unavailable", dispatched: false };
+    }
+    if (!this._strictTargetsMatch(current, capturedTarget)) {
+      return { status: "failed", evidenceCode: "target_changed", dispatched: false };
+    }
+
+    if (signal?.aborted) {
+      return { status: "failed", evidenceCode: "cancelled_before_dispatch", dispatched: false };
+    }
+
+    // Phase 2: Atomic native insert + postcondition readback. Once spawned, never kill
+    // on abort and claim cancelled_before_dispatch.
+    const insertStdin =
+      "STRICT_NOTEPAD_INSERT_V1\n" +
+      this._encodeStrictLenField(String(process.pid)) +
+      this._encodeStrictLenField(capturedTarget.hwnd) +
+      this._encodeStrictLenField(capturedTarget.editorHwnd) +
+      this._encodeStrictLenField(String(capturedTarget.pid)) +
+      this._encodeStrictLenField(capturedTarget.processStartTime) +
+      this._encodeStrictLenField(capturedTarget.editorClass) +
+      this._encodeStrictLenField(capturedTarget.editorRuntimeId) +
+      this._encodeStrictLenField(capturedTarget.documentRuntimeId) +
+      this._encodeStrictLenField(String(capturedTarget.caretOffset)) +
+      this._encodeStrictLenField(String(capturedTarget.textLength)) +
+      this._encodeStrictLenField(capturedTarget.valueSha256) +
+      this._encodeStrictLenField(Buffer.from(text, "utf8").toString("base64"));
+
+    let insertRes;
+    try {
+      insertRes = await this._runStrictHelper(binaryPath, ["--strict-notepad-insert"], {
+        stdin: insertStdin,
+        timeoutMs: 2500,
+      });
+    } catch {
+      return {
+        status: "uncertain",
+        evidenceCode: "notepad_paste_postcondition_unverified",
+        dispatched: true,
+      };
+    }
+
+    if (
+      !insertRes ||
+      insertRes.timedOut ||
+      insertRes.error ||
+      insertRes.status !== 0 ||
+      typeof insertRes.stdout !== "string"
+    ) {
+      return {
+        status: "uncertain",
+        evidenceCode: "notepad_paste_postcondition_unverified",
+        dispatched: true,
+      };
+    }
+
+    let parsedInsert;
+    try {
+      parsedInsert = JSON.parse(insertRes.stdout.trim());
+    } catch {
+      return {
+        status: "uncertain",
+        evidenceCode: "notepad_paste_postcondition_unverified",
+        dispatched: true,
+      };
+    }
+
+    if (
+      !parsedInsert ||
+      typeof parsedInsert !== "object" ||
+      parsedInsert.schema !== "STRICT_NOTEPAD_V1" ||
+      (parsedInsert.status !== "verified" &&
+        parsedInsert.status !== "failed" &&
+        parsedInsert.status !== "uncertain") ||
+      typeof parsedInsert.evidenceCode !== "string" ||
+      parsedInsert.evidenceCode.length === 0 ||
+      typeof parsedInsert.dispatched !== "boolean"
+    ) {
+      return {
+        status: "uncertain",
+        evidenceCode: "notepad_paste_postcondition_unverified",
+        dispatched: true,
+      };
+    }
+
+    return {
+      status: parsedInsert.status,
+      evidenceCode: parsedInsert.evidenceCode,
+      dispatched: Boolean(parsedInsert.dispatched),
+    };
   }
 }
 

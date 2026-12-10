@@ -18,6 +18,9 @@ const projectRoot = path.resolve(__dirname, "..");
 const cSource = path.join(projectRoot, "resources", "windows-text-monitor.c");
 const outputDir = path.join(projectRoot, "resources", "bin");
 const outputBinary = path.join(outputDir, "windows-text-monitor.exe");
+const strictLocalBuild = process.argv.includes("--strict-local-build");
+const zigTarget =
+  process.arch === "arm64" ? "aarch64-windows-gnu" : "x86_64-windows-gnu";
 
 function log(message) {
   console.log(`[windows-text-monitor] ${message}`);
@@ -88,21 +91,65 @@ function tryCompile() {
       check: { command: "cl", args: [] },
       useShell: true,
       getCommand: () =>
-        `cl /O2 /nologo ${quotePath(cSource)} /Fe:${quotePath(outputBinary)} ole32.lib oleaut32.lib`,
+        `cl /O2 /nologo ${quotePath(cSource)} /Fe:${quotePath(outputBinary)} ole32.lib oleaut32.lib bcrypt.lib user32.lib kernel32.lib`,
     },
     {
       name: "MinGW-w64",
       check: { command: "gcc", args: ["--version"] },
       useShell: false,
       command: "gcc",
-      args: ["-O2", cSource, "-o", outputBinary, "-lole32", "-loleaut32", "-luuid"],
+      args: [
+        "-O2",
+        cSource,
+        "-o",
+        outputBinary,
+        "-lole32",
+        "-loleaut32",
+        "-luuid",
+        "-lbcrypt",
+        "-luser32",
+        "-lkernel32",
+      ],
     },
     {
       name: "Clang",
       check: { command: "clang", args: ["--version"] },
       useShell: false,
       command: "clang",
-      args: ["-O2", cSource, "-o", outputBinary, "-lole32", "-loleaut32", "-luuid"],
+      args: [
+        "-O2",
+        cSource,
+        "-o",
+        outputBinary,
+        "-lole32",
+        "-loleaut32",
+        "-luuid",
+        "-lbcrypt",
+        "-luser32",
+        "-lkernel32",
+      ],
+    },
+    {
+      name: "Zig CC",
+      check: { command: "zig", args: ["version"] },
+      useShell: false,
+      command: "zig",
+      args: [
+        "cc",
+        "-O2",
+        "-s",
+        "-target",
+        zigTarget,
+        cSource,
+        "-o",
+        outputBinary,
+        "-lole32",
+        "-loleaut32",
+        "-luuid",
+        "-lbcrypt",
+        "-luser32",
+        "-lkernel32",
+      ],
     },
   ];
 
@@ -114,7 +161,7 @@ function tryCompile() {
       shell: true,
     });
 
-    if (checkResult.status !== 0 && checkResult.error) {
+    if (checkResult.error || checkResult.status !== 0) {
       log(`${compiler.name} not found, trying next...`);
       continue;
     }
@@ -151,7 +198,7 @@ function tryCompile() {
 async function main() {
   ensureDir(outputDir);
 
-  if (isBinaryUpToDate()) {
+  if (!strictLocalBuild && isBinaryUpToDate()) {
     log("Binary is up to date, skipping build");
     return;
   }
@@ -159,6 +206,13 @@ async function main() {
   const compiled = tryCompile();
   if (compiled) {
     return;
+  }
+
+  if (strictLocalBuild) {
+    console.error(
+      "[windows-text-monitor] Local compilation failed under --strict-local-build; refusing prebuilt fallback."
+    );
+    process.exit(1);
   }
 
   const downloaded = await tryDownload();
@@ -171,10 +225,13 @@ async function main() {
     "[windows-text-monitor] Auto-learn correction monitoring will be disabled on Windows."
   );
   console.warn(
-    "[windows-text-monitor] To compile locally, install Visual Studio Build Tools or MinGW-w64."
+    "[windows-text-monitor] To compile locally, install Visual Studio Build Tools, MinGW-w64, Clang, or Zig."
   );
 }
 
 main().catch((error) => {
   console.error("[windows-text-monitor] Unexpected error:", error);
+  if (strictLocalBuild) {
+    process.exit(1);
+  }
 });
