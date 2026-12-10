@@ -29,6 +29,16 @@ import {
 import { approvalCardFields } from "../../utils/approvalCardFields";
 import { spokenCardReply } from "../../utils/spokenCardReply";
 import { editSelectedText } from "../../services/editSelectedText";
+import {
+  formatDesktopActionOutcome,
+  getConfiguredPlannerIdentity,
+  planConfiguredDesktopAction,
+  validateSingleProposalBuffer,
+  type ConfiguredPlannerIdentity,
+  type DesktopActionPublicState,
+  type LocalDesktopActionPlanner,
+} from "../../services/desktopActionPlanner";
+import { getPlatform } from "../../utils/platform";
 import { getSelectionCaptureDisposition } from "../../helpers/selectionEditing";
 import { markdownToPlainText } from "../../helpers/markdownToPlainText";
 import type { ToneAppCategory } from "../../config/toneStyle";
@@ -82,6 +92,304 @@ const TAKE_NOTICES: ReadonlySet<string> = new Set([
 ]);
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const DESKTOP_ACTION_STATES = new Set<DesktopActionPublicState["state"]>([
+  "idle",
+  "captured",
+  "planning",
+  "prepared",
+  "waiting-for-user",
+  "executing",
+  "verified",
+  "denied",
+  "cancelled",
+  "failed",
+  "uncertain",
+  "unavailable",
+]);
+
+const DESKTOP_ACTION_BOARD_STATUSES = new Set<
+  NonNullable<DesktopActionPublicState["boardStatus"]>
+>(["logged", "not_logged", "log_unknown", "skipped"]);
+
+const TERMINAL_DESKTOP_ACTION_STATES = new Set<DesktopActionPublicState["state"]>([
+  "verified",
+  "denied",
+  "cancelled",
+  "failed",
+  "uncertain",
+  "unavailable",
+]);
+
+const CANCELLED_ACTION_CODES = new Set([
+  "user_cancelled",
+  "cancelled",
+  "timeout",
+  "turn_expired",
+  "approval_expired",
+  "policy_revoked",
+  "policy_blocked",
+  "policy_remote_model_blocked",
+  "managed_policy_unresolved",
+  "settings_changed",
+  "planner_cancelled",
+  "superseded",
+  "window_closed",
+  "focus_lost",
+  "stale_decision",
+]);
+
+const UNAVAILABLE_ACTION_CODES = new Set([
+  "unsupported",
+  "no_captured_target",
+  "configured_model_unavailable",
+  "ompk_planner_unavailable",
+  "ompk_sidecar_unavailable",
+  "model_unavailable",
+  "model_incompatible",
+  "dialog_unavailable",
+  "turn_unavailable",
+  "ipc_unavailable",
+  "agent_window_unavailable",
+  "unsupported_platform",
+]);
+
+const UNCERTAIN_ACTION_CODES = new Set([
+  "transport_lost_after_dispatch",
+  "execution_timeout",
+  "cancelled_after_dispatch",
+  "uncertain",
+]);
+
+interface DesktopActionTakeSnapshot {
+  planner: LocalDesktopActionPlanner;
+  ompkModel: string;
+  configuredIdentity: ConfiguredPlannerIdentity | null;
+  useLocalDesktopActions: boolean;
+  useDictationAgent: boolean;
+  rawDictationMode: string;
+  rawDictationProvider: string;
+  rawDictationModel: string;
+  rawCloudBaseUrl: string;
+  rawRemoteUrl: string;
+  policyRevision: number;
+  policyLocalOnly: boolean;
+  policyRequireSignIn: boolean;
+}
+
+interface PendingDesktopActionTake {
+  take: number;
+  turnId: string | null;
+  snapshot: DesktopActionTakeSnapshot;
+  terminalState: DesktopActionPublicState | null;
+}
+
+interface InFlightDesktopAction {
+  runId: number;
+  turnId: string;
+  abortController: AbortController;
+  cancelled: boolean;
+  settled: boolean;
+  cleanup: (() => void) | null;
+}
+
+function isWindowsDesktopPlatform(): boolean {
+  if (typeof window !== "undefined" && typeof window.electronAPI?.getPlatform === "function") {
+    return window.electronAPI.getPlatform() === "win32";
+  }
+  return getPlatform() === "win32";
+}
+
+function isLocalDesktopActionRoute(settings = getSettings()): boolean {
+  return Boolean(
+    isWindowsDesktopPlatform() &&
+      settings.useLocalDesktopActions &&
+      (settings.localDesktopActionPlanner === "openwhispr-config" ||
+        settings.localDesktopActionPlanner === "ompk-restricted")
+  );
+}
+
+function sameConfiguredPlannerIdentity(
+  a: ConfiguredPlannerIdentity | null,
+  b: ConfiguredPlannerIdentity | null
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.mode === b.mode &&
+    a.provider === b.provider &&
+    a.model === b.model &&
+    a.endpoint === b.endpoint
+  );
+}
+
+function captureDesktopActionSnapshot(
+  settings = getSettings(),
+  policy = usePolicyStore.getState()
+): DesktopActionTakeSnapshot {
+  const planner: LocalDesktopActionPlanner =
+    settings.localDesktopActionPlanner === "ompk-restricted"
+      ? "ompk-restricted"
+      : "openwhispr-config";
+  return {
+    planner,
+    ompkModel: planner === "ompk-restricted" ? settings.localDesktopActionOmpkModel.trim() : "",
+    configuredIdentity:
+      planner === "openwhispr-config" ? getConfiguredPlannerIdentity(settings) : null,
+    useLocalDesktopActions: Boolean(settings.useLocalDesktopActions),
+    useDictationAgent: Boolean(settings.useDictationAgent),
+    rawDictationMode: String(settings.dictationAgentMode || ""),
+    rawDictationProvider: String(settings.dictationAgentProvider || ""),
+    rawDictationModel: String(settings.dictationAgentModel || "").trim(),
+    rawCloudBaseUrl: String(settings.dictationAgentCloudBaseUrl || "").trim(),
+    rawRemoteUrl: String(settings.dictationAgentRemoteUrl || "").trim(),
+    policyRevision: typeof policy.revision === "number" ? policy.revision : 0,
+    policyLocalOnly: Boolean(policy.localOnly),
+    policyRequireSignIn: Boolean(policy.requireSignIn),
+  };
+}
+
+function rawPlannerSettingsUnchanged(
+  snapshot: DesktopActionTakeSnapshot,
+  settings = getSettings()
+): boolean {
+  if (Boolean(settings.useLocalDesktopActions) !== snapshot.useLocalDesktopActions) return false;
+  if (settings.localDesktopActionPlanner !== snapshot.planner) return false;
+  if (snapshot.planner === "ompk-restricted") {
+    return settings.localDesktopActionOmpkModel.trim() === snapshot.ompkModel;
+  }
+  return (
+    Boolean(settings.useDictationAgent) === snapshot.useDictationAgent &&
+    String(settings.dictationAgentMode || "") === snapshot.rawDictationMode &&
+    String(settings.dictationAgentProvider || "") === snapshot.rawDictationProvider &&
+    String(settings.dictationAgentModel || "").trim() === snapshot.rawDictationModel &&
+    String(settings.dictationAgentCloudBaseUrl || "").trim() === snapshot.rawCloudBaseUrl &&
+    String(settings.dictationAgentRemoteUrl || "").trim() === snapshot.rawRemoteUrl
+  );
+}
+
+function isDesktopActionPolicyRevoked(
+  snapshot: DesktopActionTakeSnapshot,
+  policy = usePolicyStore.getState(),
+  settings = getSettings()
+): boolean {
+  const revisionChanged =
+    typeof policy.revision === "number" && policy.revision !== snapshot.policyRevision;
+  const localOnlyBlocked =
+    Boolean(policy.localOnly) &&
+    (snapshot.planner === "ompk-restricted" || snapshot.configuredIdentity?.mode !== "local");
+  const signInBlocked = Boolean(policy.requireSignIn) && !settings.isSignedIn;
+  if (localOnlyBlocked && !snapshot.policyLocalOnly) return true;
+  if (signInBlocked && !snapshot.policyRequireSignIn) return true;
+  if (
+    snapshot.planner === "openwhispr-config" &&
+    rawPlannerSettingsUnchanged(snapshot, settings) &&
+    !sameConfiguredPlannerIdentity(
+      snapshot.configuredIdentity,
+      getConfiguredPlannerIdentity(settings)
+    )
+  ) {
+    return true;
+  }
+  return revisionChanged && (localOnlyBlocked || signInBlocked);
+}
+
+function matchesDesktopActionSnapshot(
+  snapshot: DesktopActionTakeSnapshot,
+  settings = getSettings()
+): boolean {
+  if (!isLocalDesktopActionRoute(settings)) return false;
+  if (settings.localDesktopActionPlanner !== snapshot.planner) return false;
+  if (snapshot.planner === "ompk-restricted") {
+    return settings.localDesktopActionOmpkModel.trim() === snapshot.ompkModel;
+  }
+  const currentIdentity = getConfiguredPlannerIdentity(settings);
+  if (!sameConfiguredPlannerIdentity(snapshot.configuredIdentity, currentIdentity)) {
+    return false;
+  }
+  if (snapshot.configuredIdentity === null && currentIdentity === null) {
+    return rawPlannerSettingsUnchanged(snapshot, settings);
+  }
+  return true;
+}
+
+function cancelDesktopActionTurnId(turnId: string | null | undefined): void {
+  if (turnId) {
+    void window.electronAPI?.desktopActionCancel?.({ turnId }).catch(() => {});
+  }
+}
+
+function toDesktopActionPublicState(raw: unknown): DesktopActionPublicState | null {
+  if (!raw || typeof raw !== "object") return null;
+  const candidate = raw as Record<string, unknown>;
+  if (
+    typeof candidate.state !== "string" ||
+    !DESKTOP_ACTION_STATES.has(candidate.state as DesktopActionPublicState["state"])
+  ) {
+    return null;
+  }
+  const boardStatus =
+    typeof candidate.boardStatus === "string" &&
+    DESKTOP_ACTION_BOARD_STATUSES.has(
+      candidate.boardStatus as NonNullable<DesktopActionPublicState["boardStatus"]>
+    )
+      ? (candidate.boardStatus as DesktopActionPublicState["boardStatus"])
+      : null;
+  return {
+    state: candidate.state as DesktopActionPublicState["state"],
+    turnId: typeof candidate.turnId === "string" ? candidate.turnId : null,
+    actionId: typeof candidate.actionId === "string" ? candidate.actionId : null,
+    code: typeof candidate.code === "string" ? candidate.code : null,
+    targetAlias:
+      typeof candidate.targetAlias === "string" && candidate.targetAlias
+        ? candidate.targetAlias
+        : "pk",
+    evidenceCode: typeof candidate.evidenceCode === "string" ? candidate.evidenceCode : null,
+    boardStatus,
+    preview:
+      candidate.preview && typeof candidate.preview === "object"
+        ? (candidate.preview as Record<string, unknown>)
+        : null,
+    requiresApproval: Boolean(candidate.requiresApproval),
+    ...(typeof candidate.hasCapturedTarget === "boolean"
+      ? { hasCapturedTarget: candidate.hasCapturedTarget }
+      : {}),
+  };
+}
+
+function extractDesktopActionState(response: unknown): DesktopActionPublicState | null {
+  if (!response || typeof response !== "object") return null;
+  return toDesktopActionPublicState((response as Record<string, unknown>).state);
+}
+
+function buildFallbackDesktopActionState(
+  turnId: string | null,
+  code: string | null | undefined,
+  actionId: string | null = null
+): DesktopActionPublicState {
+  const normalizedCode = code || "failed";
+  const state: DesktopActionPublicState["state"] =
+    normalizedCode === "user_denied" || normalizedCode === "denied"
+      ? "denied"
+      : CANCELLED_ACTION_CODES.has(normalizedCode)
+        ? "cancelled"
+        : UNAVAILABLE_ACTION_CODES.has(normalizedCode)
+          ? "unavailable"
+          : UNCERTAIN_ACTION_CODES.has(normalizedCode)
+            ? "uncertain"
+            : "failed";
+  return {
+    state,
+    turnId,
+    actionId,
+    code: normalizedCode,
+    targetAlias: "pk",
+    evidenceCode: null,
+    boardStatus: null,
+    preview: null,
+    requiresApproval: false,
+  };
+}
+
 
 interface RequestExtras {
   selectedContext?: AgentSelectionContext | null;
@@ -204,8 +512,20 @@ export default function AgentWindow() {
   const { t, i18n } = useTranslation();
   // Kept in a ref as well, so a request built after an await sees the latest.
   const [state, setState] = useState<AgentWindowState>(INITIAL_AGENT_WINDOW_STATE);
+  const [desktopActionStatus, setDesktopActionStatus] = useState<string | null>(null);
   const stateRef = useRef(state);
   const dispatch = useCallback((action: AgentWindowAction) => {
+    if (
+      action.type === "useVoice" ||
+      action.type === "submitted" ||
+      action.type === "held" ||
+      action.type === "hide" ||
+      (action.type === "notice" && action.notice !== null) ||
+      ((action.type === "show" || action.type === "useKeyboard") &&
+        !inFlightDesktopActionRef.current)
+    ) {
+      setDesktopActionStatus(null);
+    }
     stateRef.current = agentWindowReducer(stateRef.current, action);
     setState(stateRef.current);
   }, []);
@@ -236,7 +556,15 @@ export default function AgentWindow() {
     switchChat: openChat,
   } = chat;
   const [editingSelection, setEditingSelection] = useState(false);
-  const busy = chatBusy || editingSelection;
+  const [runningDesktopAction, setRunningDesktopAction] = useState(false);
+  const [desktopActionTakePending, setDesktopActionTakePending] = useState(false);
+  const [desktopActionEscapable, setDesktopActionEscapable] = useState(false);
+  const mountedRef = useRef(true);
+  const desktopActionTurnIdRef = useRef<PendingDesktopActionTake | null>(null);
+  const desktopActionTakeNumbersRef = useRef(new Set<number>());
+  const inFlightDesktopActionRef = useRef<InFlightDesktopAction | null>(null);
+  const desktopActionRunSeqRef = useRef(0);
+  const busy = chatBusy || editingSelection || runningDesktopAction;
   const chatBusyRef = useRef(chatBusy);
   chatBusyRef.current = chatBusy;
   const editTargetRef = useRef<SelectionEditTarget | null>(null);
@@ -253,12 +581,90 @@ export default function AgentWindow() {
   // Set once the surface exists, below: a pasted answer hides the window and keeps the chat.
   const hideKeepingChatRef = useRef<() => void>(() => {});
   const selectionEditRef = useRef<AbortController | null>(null);
+  const showDesktopActionStatus = useCallback(
+    (message: string | null) => {
+      if (!mountedRef.current) return;
+      if (message !== null && stateRef.current.notice !== null) {
+        dispatch({ type: "notice", notice: null });
+      }
+      setDesktopActionStatus(message);
+    },
+    [dispatch]
+  );
+  const cancelPendingDesktopActionTake = useCallback((): void => {
+    const pending = desktopActionTurnIdRef.current;
+    desktopActionTurnIdRef.current = null;
+    if (mountedRef.current) setDesktopActionTakePending(false);
+    cancelDesktopActionTurnId(pending?.turnId);
+  }, []);
+  const cancelDesktopAction = useCallback(
+    (showCancelledNotice: boolean): void => {
+      const active = inFlightDesktopActionRef.current;
+      if (!active) return;
+      active.cancelled = true;
+      active.abortController.abort("user_cancelled");
+      active.cleanup?.();
+      inFlightDesktopActionRef.current = null;
+      busyRef.current = chatBusyRef.current || Boolean(selectionEditRef.current);
+      if (mountedRef.current) {
+        setRunningDesktopAction(false);
+        setDesktopActionEscapable(false);
+      }
+      const cancelPromise = window.electronAPI?.desktopActionCancel?.({ turnId: active.turnId });
+      if (!showCancelledNotice) {
+        void Promise.resolve(cancelPromise).catch(() => {});
+        return;
+      }
+      const fallback = formatDesktopActionOutcome(
+        buildFallbackDesktopActionState(active.turnId, "user_cancelled")
+      );
+      void Promise.resolve(cancelPromise)
+        .then((res) => {
+          if (
+            !mountedRef.current ||
+            desktopActionRunSeqRef.current !== active.runId ||
+            !stateRef.current.visible
+          ) {
+            return;
+          }
+          const cancelledState = extractDesktopActionState(res);
+          showDesktopActionStatus(
+            (cancelledState && formatDesktopActionOutcome(cancelledState)) || fallback
+          );
+        })
+        .catch(() => {
+          if (
+            !mountedRef.current ||
+            desktopActionRunSeqRef.current !== active.runId ||
+            !stateRef.current.visible
+          ) {
+            return;
+          }
+          showDesktopActionStatus(fallback);
+        });
+    },
+    [showDesktopActionStatus]
+  );
   useEffect(
     () => () => {
+      mountedRef.current = false;
       pressRef.current += 1;
       cancelCaretDelivery();
       selectionEditRef.current?.abort();
       selectionEditRef.current = null;
+      const pendingTurnId = desktopActionTurnIdRef.current?.turnId;
+      desktopActionTurnIdRef.current = null;
+      const active = inFlightDesktopActionRef.current;
+      if (active) {
+        active.cancelled = true;
+        active.abortController.abort("window_unmounted");
+        active.cleanup?.();
+        inFlightDesktopActionRef.current = null;
+      }
+      cancelDesktopActionTurnId(pendingTurnId);
+      if (active?.turnId && active.turnId !== pendingTurnId) {
+        cancelDesktopActionTurnId(active.turnId);
+      }
     },
     [cancelCaretDelivery]
   );
@@ -562,14 +968,416 @@ export default function AgentWindow() {
     [cancelCaretDelivery, dispatch, refuseIfRestricted, stopReading]
   );
 
+  const runDesktopAction = useCallback(
+    async (pendingTake: PendingDesktopActionTake | null, utterance: string): Promise<void> => {
+      const turnId = pendingTake?.turnId ?? null;
+      const snapshot = pendingTake?.snapshot ?? null;
+      if (refuseIfRestricted()) {
+        cancelDesktopActionTurnId(turnId);
+        return;
+      }
+      const trimmed = utterance.trim();
+      if (!trimmed) {
+        cancelDesktopActionTurnId(turnId);
+        dispatch({ type: "notice", notice: "agentWindow.notices.nothingHeard" });
+        return;
+      }
+      if (pendingTake?.terminalState) {
+        const formatted = formatDesktopActionOutcome(pendingTake.terminalState);
+        if (formatted) showDesktopActionStatus(formatted);
+        return;
+      }
+      const currentSettings = getSettings();
+      const currentPolicy = usePolicyStore.getState();
+      if (!snapshot || isDesktopActionPolicyRevoked(snapshot, currentPolicy, currentSettings)) {
+        cancelDesktopActionTurnId(turnId);
+        showDesktopActionStatus(
+          formatDesktopActionOutcome(
+            buildFallbackDesktopActionState(
+              turnId,
+              snapshot ? "policy_revoked" : "settings_changed"
+            )
+          )
+        );
+        return;
+      }
+      if (!matchesDesktopActionSnapshot(snapshot, currentSettings)) {
+        cancelDesktopActionTurnId(turnId);
+        showDesktopActionStatus(
+          formatDesktopActionOutcome(buildFallbackDesktopActionState(turnId, "settings_changed"))
+        );
+        return;
+      }
+      const api = window.electronAPI;
+      const missingPlannerIpc =
+        snapshot.planner === "ompk-restricted" && !api?.desktopActionPlanOmpk;
+      if (
+        !turnId ||
+        !api?.desktopActionBeginPlanning ||
+        !api?.desktopActionPropose ||
+        missingPlannerIpc
+      ) {
+        cancelDesktopActionTurnId(turnId);
+        showDesktopActionStatus(
+          formatDesktopActionOutcome(
+            buildFallbackDesktopActionState(
+              turnId,
+              turnId ? "ipc_unavailable" : "turn_unavailable"
+            )
+          )
+        );
+        return;
+      }
+
+      if (inFlightDesktopActionRef.current) {
+        const previous = inFlightDesktopActionRef.current;
+        previous.cancelled = true;
+        previous.abortController.abort("superseded");
+        previous.cleanup?.();
+        inFlightDesktopActionRef.current = null;
+        if (previous.turnId !== turnId) cancelDesktopActionTurnId(previous.turnId);
+      }
+
+      const run: InFlightDesktopAction = {
+        runId: ++desktopActionRunSeqRef.current,
+        turnId,
+        abortController: new AbortController(),
+        cancelled: false,
+        settled: false,
+        cleanup: null,
+      };
+      inFlightDesktopActionRef.current = run;
+
+      const finishRun = () => {
+        if (inFlightDesktopActionRef.current === run) {
+          inFlightDesktopActionRef.current = null;
+          busyRef.current = chatBusyRef.current || Boolean(selectionEditRef.current);
+          if (mountedRef.current) {
+            setRunningDesktopAction(false);
+            setDesktopActionEscapable(false);
+          }
+        }
+      };
+
+      const isCurrentRun = () =>
+        mountedRef.current &&
+        !run.cancelled &&
+        !run.settled &&
+        !run.abortController.signal.aborted &&
+        inFlightDesktopActionRef.current === run;
+
+      const unsubscribeState = api.onDesktopActionState?.((rawState) => {
+        if (!mountedRef.current || run.cancelled || run.settled) return;
+        if (inFlightDesktopActionRef.current !== run) return;
+        const parsed = toDesktopActionPublicState(rawState);
+        if (!parsed || parsed.turnId !== run.turnId) return;
+        if (TERMINAL_DESKTOP_ACTION_STATES.has(parsed.state)) {
+          run.settled = true;
+          run.abortController.abort("terminal_state");
+          run.cleanup?.();
+          finishRun();
+          const formatted = formatDesktopActionOutcome(parsed);
+          if (formatted) showDesktopActionStatus(formatted);
+          return;
+        }
+        const liveNotice = formatDesktopActionOutcome(parsed);
+        if (liveNotice) showDesktopActionStatus(liveNotice);
+      });
+
+      const unsubscribePolicy = usePolicyStore.subscribe((nextPolicy) => {
+        if (!isCurrentRun()) return;
+        const nextAllowed = isAgentAllowed(nextPolicy);
+        const nextResolved =
+          nextPolicy.status === "idle" ||
+          nextPolicy.status === "managed" ||
+          nextPolicy.status === "unmanaged";
+        const refusalReason = resolveAgentAccessRefusal({
+          agentAllowed: nextAllowed,
+          policyResolved: nextResolved,
+        });
+        if (refusalReason) {
+          run.cancelled = true;
+          run.abortController.abort("policy_revoked");
+          run.cleanup?.();
+          finishRun();
+          cancelDesktopActionTurnId(run.turnId);
+          setRefusal(refusalReason);
+          dispatch({ type: "show", layout: "modal", input: "keyboard" });
+          return;
+        }
+        if (isDesktopActionPolicyRevoked(snapshot, nextPolicy, getSettings())) {
+          run.cancelled = true;
+          run.abortController.abort("policy_revoked");
+          run.cleanup?.();
+          finishRun();
+          cancelDesktopActionTurnId(run.turnId);
+          showDesktopActionStatus(
+            formatDesktopActionOutcome(
+              buildFallbackDesktopActionState(run.turnId, "policy_revoked")
+            )
+          );
+        }
+      });
+
+      let cleaned = false;
+      run.cleanup = () => {
+        if (cleaned) return;
+        cleaned = true;
+        unsubscribeState?.();
+        unsubscribePolicy?.();
+      };
+
+      const resolveTerminalOutcome = async (
+        response: unknown,
+        fallbackCode: string,
+        actionId: string | null = null
+      ): Promise<string | null> => {
+        const directState = extractDesktopActionState(response);
+        if (directState) {
+          const formatted = formatDesktopActionOutcome(directState);
+          if (formatted) return formatted;
+        }
+        const latestRes = await api.desktopActionGetState?.().catch(() => null);
+        if (!isCurrentRun()) return null;
+        const latestState = extractDesktopActionState(latestRes);
+        if (latestState && latestState.turnId === run.turnId) {
+          const formatted = formatDesktopActionOutcome(latestState);
+          if (formatted) return formatted;
+        }
+        return formatDesktopActionOutcome(
+          buildFallbackDesktopActionState(run.turnId, fallbackCode, actionId)
+        );
+      };
+
+      stopReading();
+      openedByTakeRef.current = false;
+      busyRef.current = true;
+      setRunningDesktopAction(true);
+      setDesktopActionEscapable(true);
+      showDesktopActionStatus(null);
+
+      try {
+        const beginRes = await api.desktopActionBeginPlanning({ turnId: run.turnId });
+        if (!isCurrentRun()) return;
+        if (refuseIfRestricted()) {
+          run.cancelled = true;
+          run.abortController.abort("policy_revoked");
+          cancelDesktopActionTurnId(run.turnId);
+          return;
+        }
+        if (!beginRes?.ok) {
+          const outcome = await resolveTerminalOutcome(
+            beginRes,
+            beginRes?.code || "planning_failed"
+          );
+          if (!isCurrentRun()) return;
+          cancelDesktopActionTurnId(run.turnId);
+          if (outcome) showDesktopActionStatus(outcome);
+          return;
+        }
+
+        const planRes =
+          snapshot.planner === "ompk-restricted"
+            ? await api.desktopActionPlanOmpk!({
+                turnId: run.turnId,
+                utterance: trimmed,
+                model: snapshot.ompkModel || undefined,
+              })
+            : await planConfiguredDesktopAction(trimmed, run.abortController.signal);
+        if (!isCurrentRun()) return;
+        if (refuseIfRestricted()) {
+          run.cancelled = true;
+          run.abortController.abort("policy_revoked");
+          cancelDesktopActionTurnId(run.turnId);
+          return;
+        }
+        const postPlanSettings = getSettings();
+        const postPlanPolicy = usePolicyStore.getState();
+        if (isDesktopActionPolicyRevoked(snapshot, postPlanPolicy, postPlanSettings)) {
+          run.cancelled = true;
+          run.abortController.abort("policy_revoked");
+          cancelDesktopActionTurnId(run.turnId);
+          showDesktopActionStatus(
+            formatDesktopActionOutcome(
+              buildFallbackDesktopActionState(run.turnId, "policy_revoked")
+            )
+          );
+          return;
+        }
+        if (!matchesDesktopActionSnapshot(snapshot, postPlanSettings)) {
+          run.cancelled = true;
+          run.abortController.abort("settings_changed");
+          cancelDesktopActionTurnId(run.turnId);
+          showDesktopActionStatus(
+            formatDesktopActionOutcome(
+              buildFallbackDesktopActionState(run.turnId, "settings_changed")
+            )
+          );
+          return;
+        }
+
+        if (!planRes?.ok) {
+          const rawCode = planRes && "code" in planRes ? planRes.code : undefined;
+          const outcome = await resolveTerminalOutcome(
+            planRes,
+            (typeof rawCode === "string" && rawCode) || "planning_failed"
+          );
+          if (!isCurrentRun()) return;
+          cancelDesktopActionTurnId(run.turnId);
+          if (outcome) showDesktopActionStatus(outcome);
+          return;
+        }
+
+        if (planRes.proposal == null) {
+          const rawMsg = "message" in planRes ? planRes.message : undefined;
+          const clarification = typeof rawMsg === "string" ? rawMsg.trim() : "";
+          if (clarification) {
+            cancelDesktopActionTurnId(run.turnId);
+            showDesktopActionStatus(clarification);
+            return;
+          }
+          const outcome = await resolveTerminalOutcome(planRes, "invalid_planner_response");
+          if (!isCurrentRun()) return;
+          cancelDesktopActionTurnId(run.turnId);
+          if (outcome) showDesktopActionStatus(outcome);
+          return;
+        }
+
+        const rawProposals = Array.isArray((planRes as unknown as { proposals?: unknown[] }).proposals)
+          ? (planRes as unknown as { proposals: unknown[] }).proposals
+          : [planRes.proposal];
+        const validatedProposal = validateSingleProposalBuffer(rawProposals);
+        if (!validatedProposal.ok || !validatedProposal.intent) {
+          const outcome = await resolveTerminalOutcome(planRes, "invalid_planner_response");
+          if (!isCurrentRun()) return;
+          cancelDesktopActionTurnId(run.turnId);
+          if (outcome) showDesktopActionStatus(outcome);
+          return;
+        }
+
+        const proposeRes = await api.desktopActionPropose({
+          turnId: run.turnId,
+          intent: validatedProposal.intent,
+        });
+        if (!isCurrentRun()) return;
+        if (refuseIfRestricted()) {
+          run.cancelled = true;
+          run.abortController.abort("policy_revoked");
+          cancelDesktopActionTurnId(run.turnId);
+          return;
+        }
+        const proposedState = extractDesktopActionState(proposeRes);
+        if (!proposeRes?.ok || !proposedState) {
+          const outcome = await resolveTerminalOutcome(
+            proposeRes,
+            proposeRes?.code || proposedState?.code || "propose_failed",
+            proposedState?.actionId ?? null
+          );
+          if (!isCurrentRun()) return;
+          if (!proposedState) cancelDesktopActionTurnId(run.turnId);
+          if (outcome) showDesktopActionStatus(outcome);
+          return;
+        }
+
+        if (proposedState.state === "waiting-for-user" && proposedState.actionId) {
+          if (!api.desktopActionRequestApproval) {
+            cancelDesktopActionTurnId(run.turnId);
+            showDesktopActionStatus(
+              formatDesktopActionOutcome(
+                buildFallbackDesktopActionState(
+                  run.turnId,
+                  "dialog_unavailable",
+                  proposedState.actionId
+                )
+              )
+            );
+            return;
+          }
+          setDesktopActionEscapable(false);
+          const waitingNotice = formatDesktopActionOutcome(proposedState);
+          if (waitingNotice) showDesktopActionStatus(waitingNotice);
+
+          const approvalRes = await api.desktopActionRequestApproval({
+            turnId: run.turnId,
+            actionId: proposedState.actionId,
+          });
+          if (!isCurrentRun()) return;
+          if (refuseIfRestricted()) {
+            run.cancelled = true;
+            run.abortController.abort("policy_revoked");
+            cancelDesktopActionTurnId(run.turnId);
+            return;
+          }
+          const approvalState = extractDesktopActionState(approvalRes);
+          if (approvalState) {
+            const formatted = formatDesktopActionOutcome(approvalState);
+            if (formatted) {
+              showDesktopActionStatus(formatted);
+              return;
+            }
+          }
+          const outcome = await resolveTerminalOutcome(
+            approvalRes,
+            approvalRes?.code || "approval_failed",
+            proposedState.actionId
+          );
+          if (!isCurrentRun()) return;
+          if (!approvalState) cancelDesktopActionTurnId(run.turnId);
+          if (outcome) showDesktopActionStatus(outcome);
+          return;
+        }
+
+        const formatted = formatDesktopActionOutcome(proposedState);
+        showDesktopActionStatus(
+          formatted ||
+            formatDesktopActionOutcome(
+              buildFallbackDesktopActionState(
+                run.turnId,
+                proposedState.code || proposeRes.code || "failed",
+                proposedState.actionId
+              )
+            )
+        );
+      } catch {
+        if (!isCurrentRun()) return;
+        const outcome = await resolveTerminalOutcome(null, "planning_failed");
+        if (!isCurrentRun()) return;
+        cancelDesktopActionTurnId(run.turnId);
+        if (outcome) showDesktopActionStatus(outcome);
+      } finally {
+        run.cleanup?.();
+        finishRun();
+      }
+    },
+    [dispatch, refuseIfRestricted, showDesktopActionStatus, stopReading]
+  );
+
   const handleTranscript = useCallback(
     async (text: string, intent: AgentVoiceIntent) => {
       // One take at a time: a transcript is the latest take's.
       const take = takeRef.current;
+      const wasDesktopActionTake = desktopActionTakeNumbersRef.current.has(take);
+      const pendingDesktopAction =
+        desktopActionTurnIdRef.current?.take === take ? desktopActionTurnIdRef.current : null;
+      if (pendingDesktopAction) {
+        desktopActionTurnIdRef.current = null;
+        setDesktopActionTakePending(false);
+      }
       const dropped = () => take <= droppedTakeRef.current;
-      if (dropped()) return;
+      if (dropped()) {
+        cancelDesktopActionTurnId(pendingDesktopAction?.turnId);
+        return;
+      }
       if (intent === "draft") {
+        cancelDesktopActionTurnId(pendingDesktopAction?.turnId);
         dispatch({ type: "appendDraft", text });
+        return;
+      }
+      if (pendingDesktopAction) {
+        await runDesktopAction(pendingDesktopAction, text);
+        return;
+      }
+      if (wasDesktopActionTake) {
         return;
       }
       const pending = pressCaptureRef.current;
@@ -641,7 +1449,7 @@ export default function AgentWindow() {
         });
         if (!current()) return;
         if (replacement === null) {
-          busyRef.current = chatBusyRef.current;
+          busyRef.current = chatBusyRef.current || Boolean(inFlightDesktopActionRef.current);
           submit(text, false, {
             ...extras,
             selectedContext: extras.selectedContext ?? { text: target.text, sourceMessageId: "" },
@@ -708,23 +1516,28 @@ export default function AgentWindow() {
         controller.signal.removeEventListener("abort", cancelReplacement);
         if (selectionEditRef.current === controller) {
           selectionEditRef.current = null;
-          busyRef.current = chatBusyRef.current;
+          busyRef.current = chatBusyRef.current || Boolean(inFlightDesktopActionRef.current);
           setEditingSelection(false);
         }
       }
     },
-    [dispatch, submit]
+    [dispatch, runDesktopAction, submit]
   );
 
   const voiceErrorDetail = useRef("");
   const voice = useAgentVoice({
     onTranscript: (text, intent) => void handleTranscript(text, intent),
-    onEmpty: () => dispatch({ type: "notice", notice: "agentWindow.notices.nothingHeard" }),
+    onEmpty: () => {
+      cancelPendingDesktopActionTake();
+      dispatch({ type: "notice", notice: "agentWindow.notices.nothingHeard" });
+    },
     onError: (message) => {
+      cancelPendingDesktopActionTake();
       voiceErrorDetail.current = message;
       dispatch({ type: "notice", notice: "agentWindow.notices.transcriptionFailed" });
     },
     onMicError: (message) => {
+      cancelPendingDesktopActionTake();
       voiceErrorDetail.current = message;
       dispatch({ type: "notice", notice: "agentWindow.notices.micUnavailable" });
     },
@@ -732,16 +1545,35 @@ export default function AgentWindow() {
   const listening = voice.status === "recording" || voice.opening;
   const transcribing = voice.status === "transcribing";
   // While a turn runs, Mic only answers the card it waits on.
-  const micBlocked = (busy && (!replyCard || editingSelection)) || transcribing;
+  const micBlocked =
+    (busy && (!replyCard || editingSelection)) || runningDesktopAction || transcribing;
+
+  const voiceStatusRef = useRef(voice.status);
+  voiceStatusRef.current = voice.status;
+
+  const needsDesktopActionCancelHotkey =
+    (transcribing && desktopActionTakePending) || desktopActionEscapable;
+  useEffect(() => {
+    if (!needsDesktopActionCancelHotkey) return undefined;
+    void window.electronAPI?.registerCancelHotkey?.("Escape");
+    return () => {
+      if (voiceStatusRef.current !== "recording") {
+        void window.electronAPI?.unregisterCancelHotkey?.();
+      }
+    };
+  }, [needsDesktopActionCancelHotkey]);
 
   useEffect(() => {
     // A notice waits for the turn to end, except one about a take, which a
     // take answering the waiting card raises while the turn still runs.
     const waitsForTurn = busy && !TAKE_NOTICES.has(state.notice ?? "");
-    if (!state.notice || listening || transcribing || waitsForTurn) return;
-    const timer = setTimeout(() => dispatch({ type: "notice", notice: null }), NOTICE_MS);
+    if ((!state.notice && !desktopActionStatus) || listening || transcribing || waitsForTurn) return;
+    const timer = setTimeout(() => {
+      if (stateRef.current.notice) dispatch({ type: "notice", notice: null });
+      setDesktopActionStatus(null);
+    }, NOTICE_MS);
     return () => clearTimeout(timer);
-  }, [busy, dispatch, listening, state.notice, transcribing]);
+  }, [busy, desktopActionStatus, dispatch, listening, state.notice, transcribing]);
 
   const nudge = useAnswerNudge({
     pendingKey: pendingCard?.id ?? null,
@@ -760,7 +1592,9 @@ export default function AgentWindow() {
     // Only the pill that reads "Waiting for answer", or a notice, needs the wider window.
     wide:
       state.layout === "pill" &&
-      (state.notice !== null || (pendingCard !== null && !listening && !transcribing)),
+      (state.notice !== null ||
+        desktopActionStatus !== null ||
+        (pendingCard !== null && !listening && !transcribing)),
   });
 
   // Another app's selection and a screenshot, read at the press, ride with
@@ -833,24 +1667,44 @@ export default function AgentWindow() {
   );
 
   const startListening = useCallback(
-    async ({ external = false } = {}) => {
-      if (refuseIfRestricted()) return;
+    async ({
+      external = false,
+      desktopActionTurnId = null,
+    }: {
+      external?: boolean;
+      desktopActionTurnId?: string | null;
+    } = {}) => {
+      if (refuseIfRestricted()) {
+        cancelDesktopActionTurnId(desktopActionTurnId);
+        return;
+      }
       const card = external ? null : selectedApprovalField();
       // While a turn runs, a take only edits a selected draft field or answers the waiting card.
       const replyTo = busy && !card ? replyCard : null;
       if (
         (busy && !card && !replyTo) ||
         editingSelection ||
+        runningDesktopAction ||
         voice.status !== "idle" ||
         voice.opening
-      )
+      ) {
+        cancelDesktopActionTurnId(desktopActionTurnId);
         return;
+      }
+      const pressSettings = getSettings();
+      const desktopActionRoute = !replyTo && external && isLocalDesktopActionRoute(pressSettings);
+      if (!desktopActionRoute && desktopActionTurnId) {
+        cancelDesktopActionTurnId(desktopActionTurnId);
+      }
       if (voice.streamingOnlyProvider) {
         // A realtime-only provider can't transcribe a take: type instead.
+        if (desktopActionRoute) cancelDesktopActionTurnId(desktopActionTurnId);
         dispatch({ type: "useKeyboard", pending: replyTo !== null });
         return;
       }
       stopReading();
+      cancelPendingDesktopActionTake();
+      const take = takeRef.current + 1;
       // A reply to the card reads nothing from the press: no selection, field
       // or screen, and an earlier press's capture still running is dropped.
       // Answering is acting on the card, so its nudge is used up.
@@ -859,10 +1713,29 @@ export default function AgentWindow() {
         editTargetRef.current = null;
         pressCaptureRef.current = null;
         cancelNudge();
+      } else if (desktopActionRoute) {
+        const snapshot = captureDesktopActionSnapshot(pressSettings, usePolicyStore.getState());
+        pressRef.current += 1;
+        pressCaptureRef.current = null;
+        editTargetRef.current = null;
+        cancelCaretDelivery();
+        dispatch({ type: "setContext", context: null });
+        dispatch({ type: "setAttachment", attachment: null });
+        for (const priorTake of desktopActionTakeNumbersRef.current) {
+          if (priorTake < take - 8) desktopActionTakeNumbersRef.current.delete(priorTake);
+        }
+        desktopActionTakeNumbersRef.current.add(take);
+        desktopActionTurnIdRef.current = {
+          take,
+          turnId: desktopActionTurnId,
+          snapshot,
+          terminalState: null,
+        };
+        setDesktopActionTakePending(true);
       } else {
         capturePressContext(external, card);
       }
-      takeRef.current += 1;
+      takeRef.current = take;
       replyTakeRef.current = replyTo
         ? {
             cardId: replyTo.id,
@@ -875,18 +1748,27 @@ export default function AgentWindow() {
       // The card a spoken yes would send shows while the user speaks.
       const { layout } = stateRef.current;
       if (replyTo && layout !== "modal" && layout !== "standalone") dispatch({ type: "expand" });
-      if ((await voice.start()) === "refused") {
-        dispatch({ type: "notice", notice: "agentWindow.notices.dictationActive" });
+      const startResult = await voice.start();
+      if (startResult !== "started") {
+        if (desktopActionTurnIdRef.current?.take === take) {
+          cancelPendingDesktopActionTake();
+        }
+        if (startResult === "refused") {
+          dispatch({ type: "notice", notice: "agentWindow.notices.dictationActive" });
+        }
       }
     },
     [
       busy,
       cancelNudge,
+      cancelCaretDelivery,
+      cancelPendingDesktopActionTake,
       capturePressContext,
       dispatch,
       editingSelection,
       refuseIfRestricted,
       replyCard,
+      runningDesktopAction,
       stopReading,
       voice,
     ]
@@ -896,6 +1778,8 @@ export default function AgentWindow() {
   // The take belongs to the chat it was spoken in: opening another drops it.
   const dropTake = useCallback(() => {
     cancelCaretDelivery();
+    cancelPendingDesktopActionTake();
+    cancelDesktopAction(false);
     selectionEditRef.current?.abort();
     selectionEditRef.current = null;
     editTargetRef.current = null;
@@ -907,14 +1791,21 @@ export default function AgentWindow() {
     dispatch({ type: "setAttachment", attachment: null });
     dispatch({ type: "setContext", context: null });
     cancelTake();
-  }, [cancelCaretDelivery, cancelTake, dispatch]);
+  }, [
+    cancelCaretDelivery,
+    cancelDesktopAction,
+    cancelPendingDesktopActionTake,
+    cancelTake,
+    dispatch,
+  ]);
   const stopRequest = useCallback(() => {
     // An answer stopped on its way to the caret stays in the pill.
     if (caretDeliveryRef.current && replyId) expandedRepliesRef.current.add(replyId);
     cancelCaretDelivery();
-    if (selectionEditRef.current) dropTake();
+    if (inFlightDesktopActionRef.current) cancelDesktopAction(true);
+    else if (selectionEditRef.current) dropTake();
     else cancelTurn();
-  }, [cancelCaretDelivery, cancelTurn, dropTake, replyId]);
+  }, [cancelCaretDelivery, cancelDesktopAction, cancelTurn, dropTake, replyId]);
   useEffect(() => {
     const reset = (): void => {
       dropTake();
@@ -958,23 +1849,51 @@ export default function AgentWindow() {
   }, [dispatch, hideSurface, newChat]);
 
   const handleHotkey = useCallback(
-    ({ external }: { external: boolean }) => {
-      if (refuseIfRestricted()) return;
+    ({
+      external,
+      desktopActionTurnId,
+    }: {
+      external: boolean;
+      desktopActionTurnId?: string | null;
+    }) => {
+      const incomingTurnId =
+        typeof desktopActionTurnId === "string" && desktopActionTurnId ? desktopActionTurnId : null;
+      if (refuseIfRestricted()) {
+        cancelDesktopActionTurnId(incomingTurnId);
+        return;
+      }
       setRefusal(null);
       // The second press sends what was said.
       if (listening) {
+        if (voice.opening) {
+          cancelPendingDesktopActionTake();
+          cancelDesktopActionTurnId(incomingTurnId);
+        }
         voice.stop("submit");
         return;
       }
       const current = stateRef.current;
       // A reply is running: show it, but don't listen over it, unless the take
       // answers the card it waits on or edits a selected draft field.
-      if (busy && (editingSelection || (!replyCard && (external || !selectedApprovalField())))) {
-        if (!current.visible) dispatch({ type: "show", layout: "modal", input: "voice" });
+      if (
+        busy &&
+        (editingSelection ||
+          runningDesktopAction ||
+          (!replyCard && (external || !selectedApprovalField())))
+      ) {
+        cancelDesktopActionTurnId(incomingTurnId);
+        if (!current.visible) {
+          dispatch({
+            type: "show",
+            layout: runningDesktopAction ? "pill" : "modal",
+            input: "voice",
+          });
+        }
         return;
       }
       // The last take is about to be sent; main showed the window for nothing.
       if (voice.status === "transcribing") {
+        cancelDesktopActionTurnId(incomingTurnId);
         if (!current.visible) void window.electronAPI?.agentWindowHide?.();
         return;
       }
@@ -982,21 +1901,27 @@ export default function AgentWindow() {
         openedByTakeRef.current = true;
         dispatch({ type: "show", layout: "pill", input: "voice" });
       }
-      void startListening({ external });
+      void startListening({ external, desktopActionTurnId: incomingTurnId });
     },
     [
       busy,
+      cancelPendingDesktopActionTake,
       dispatch,
       editingSelection,
       listening,
       refuseIfRestricted,
       replyCard,
+      runningDesktopAction,
       startListening,
       voice,
     ]
   );
 
   const handleEscape = useCallback(() => {
+    if (inFlightDesktopActionRef.current) {
+      cancelDesktopAction(true);
+      return;
+    }
     if (selectionEditRef.current) {
       dropTake();
       return;
@@ -1017,7 +1942,7 @@ export default function AgentWindow() {
       return;
     }
     void close();
-  }, [busy, close, dropTake, listening, stopRequest, transcribing]);
+  }, [busy, cancelDesktopAction, close, dropTake, listening, stopRequest, transcribing]);
 
   // Main's messages, read through a ref so each listener is registered once.
   const handlersRef = useRef({
@@ -1034,7 +1959,10 @@ export default function AgentWindow() {
       if (refuseIfRestricted()) return;
       setRefusal(null);
       // Typing shows no take: what was said so far starts the draft, as Keyboard does.
-      if (listening) voice.stop("draft");
+      if (listening) {
+        cancelPendingDesktopActionTake();
+        voice.stop("draft");
+      }
       openedByTakeRef.current = false;
       dispatch({ type: "show", layout, input: "keyboard" });
     },
@@ -1087,6 +2015,15 @@ export default function AgentWindow() {
       }),
       api?.onAgentWindowDismiss?.(() => handlersRef.current.dismiss()),
       api?.onCancelHotkeyPressed?.(() => handlersRef.current.escape()),
+      api?.onDesktopActionState?.((rawState) => {
+        const pending = desktopActionTurnIdRef.current;
+        if (!pending?.turnId) return;
+        const parsed = toDesktopActionPublicState(rawState);
+        if (!parsed || parsed.turnId !== pending.turnId) return;
+        if (TERMINAL_DESKTOP_ACTION_STATES.has(parsed.state)) {
+          pending.terminalState = parsed;
+        }
+      }),
     ];
     // Registered first, so nothing main sends once it hears this is missed.
     api?.agentWindowReady?.();
@@ -1206,7 +2143,10 @@ export default function AgentWindow() {
         return;
       case "keyboard":
         // What was said so far becomes the start of the typed draft.
-        if (listening) voice.stop("draft");
+        if (listening) {
+          cancelPendingDesktopActionTake();
+          voice.stop("draft");
+        }
         openedByTakeRef.current = false;
         nudge.cancel();
         // A waiting card opens in the modal, with the composer to answer it.
@@ -1231,7 +2171,7 @@ export default function AgentWindow() {
       ? "listening"
       : transcribing
         ? "transcribing"
-        : editingSelection
+        : editingSelection || runningDesktopAction
           ? "thinking"
           : pendingCard && (placement !== "modal" || pendingCard.interaction !== null)
             ? "waiting"
@@ -1255,7 +2195,7 @@ export default function AgentWindow() {
       : (listening || transcribing || busy) && !cardHolds
         ? "soft"
         : "none";
-  const notice = state.notice ? t(state.notice) : null;
+  const notice = desktopActionStatus ?? (state.notice ? t(state.notice) : null);
   const micHint = voice.streamingOnlyProvider
     ? t("agentMode.input.voiceDraftStreamingOnly")
     : undefined;
@@ -1277,10 +2217,11 @@ export default function AgentWindow() {
       controls={resolveAgentPillControls(placement, pillStatus(placement))}
       recording={voice.status === "recording"}
       readLevel={voice.readLevel}
-      notice={placement === "typing" ? null : notice}
+      notice={placement === "typing" ? desktopActionStatus : notice}
       noticeDetail={
-        state.notice === "agentWindow.notices.transcriptionFailed" ||
-        state.notice === "agentWindow.notices.micUnavailable"
+        !desktopActionStatus &&
+        (state.notice === "agentWindow.notices.transcriptionFailed" ||
+          state.notice === "agentWindow.notices.micUnavailable")
           ? voiceErrorDetail.current
           : undefined
       }
@@ -1335,7 +2276,7 @@ export default function AgentWindow() {
         }
         busy={busy}
         answering={answering}
-        onStop={editingSelection || offersStop ? stopRequest : undefined}
+        onStop={editingSelection || runningDesktopAction || offersStop ? stopRequest : undefined}
         onClose={inModal ? () => void close() : undefined}
         onMic={inModal ? () => void startListening() : undefined}
         micDisabled={micBlocked}

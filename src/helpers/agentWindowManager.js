@@ -59,6 +59,8 @@ class AgentWindowManager {
     this.slackTitle = null;
     this.voiceState = "idle";
     this.voiceAttempt = null;
+    this.voiceOpening = false;
+    this.capturedStopSentKey = null;
     this.keyboardFocus = false;
     // Bumped by every hide, so a show still resolving its display can't undo it.
     this.showGeneration = 0;
@@ -84,16 +86,68 @@ class AgentWindowManager {
     const windowManager = this.windowManager;
     if (windowManager._onboardingActive || windowManager.hotkeyManager.isInListeningMode()) return;
     if (windowManager.isDictationActive()) return;
+    const controller =
+      this.platform === "win32" ? windowManager.desktopActionController : null;
+    const actionState = controller?.getPublicState?.()?.state;
+    if (
+      actionState === "planning" ||
+      actionState === "prepared" ||
+      actionState === "waiting-for-user" ||
+      actionState === "executing"
+    ) {
+      return;
+    }
+    const focusedHud = Boolean(
+      this.window && this.window.isVisible() && this.window.isFocused()
+    );
+    if (controller && !focusedHud && actionState === "captured") {
+      const activeTurnId = controller.getPublicState?.()?.turnId || "";
+      const stopKey = `${activeTurnId}:${this.voiceAttempt || ""}`;
+      if (
+        this.voiceState === "recording" &&
+        !this.voiceOpening &&
+        this.voiceAttempt &&
+        this.capturedStopSentKey !== stopKey
+      ) {
+        this.capturedStopSentKey = stopKey;
+        const win = this._ensureWindow();
+        if (win.isVisible()) win.moveTop?.();
+        this._send("agent-window-hotkey", { external: true });
+      }
+      return;
+    }
     const win = this._ensureWindow();
     const external = !(win.isVisible() && win.isFocused());
     let targetPidPromise;
-    if (external) {
+    let desktopActionTurnId = null;
+    // A second press over the same app stops recording; keep the original turn and target.
+    if (external && this.voiceState === "idle") {
       targetPidPromise = windowManager.textEditMonitor?.captureTargetPid?.();
       void windowManager.selectionManager?.captureTarget?.({ force: true });
       this._readSlackTitle(targetPidPromise);
+      if (controller) {
+        const beginRes = controller.beginTurn({
+          webContentsId: win.webContents?.id ?? null,
+          capturedTarget: null,
+        });
+        if (beginRes?.ok) {
+          desktopActionTurnId = beginRes.turnId;
+          this.capturedStopSentKey = null;
+          const capturedPromise = windowManager.selectionManager?.captureStrictDesktopTarget?.();
+          if (capturedPromise && typeof capturedPromise.then === "function") {
+            void capturedPromise
+              .then((strictTarget) => {
+                if (strictTarget) {
+                  controller.attachCapturedTarget?.(desktopActionTurnId, strictTarget);
+                }
+              })
+              .catch(() => {});
+          }
+        }
+      }
     }
     void this._show(() => windowManager._resolveActiveDisplay(targetPidPromise));
-    this._send("agent-window-hotkey", { external });
+    this._send("agent-window-hotkey", desktopActionTurnId ? { external, desktopActionTurnId } : { external });
   }
 
   // The tray's and the pill menu's Ask assistant: no app was pressed in, so
@@ -206,15 +260,24 @@ class AgentWindowManager {
     )
       return false;
     if (state === "recording" && this.windowManager.isDictationActive()) return false;
-    if (state === "recording" && !this.voiceAttempt) this.voiceAttempt = attempt;
+    if (state === "recording" && !this.voiceAttempt) {
+      this.voiceAttempt = attempt;
+      this.voiceOpening = true;
+      this._applyVoiceState(state);
+      return true;
+    }
     if (this.voiceAttempt !== attempt) return false;
+    this.voiceOpening = false;
     this._applyVoiceState(state);
     return true;
   }
 
   _applyVoiceState(state) {
-    if (state === "idle") this.voiceAttempt = null;
-    if (state === this.voiceState) return;
+    if (state === "idle") {
+      this.voiceAttempt = null;
+      this.voiceOpening = false;
+      this.capturedStopSentKey = null;
+    }
     const wasRecording = this.isRecording();
     this.voiceState = state;
     this.windowManager.syncUserRecording();
@@ -251,6 +314,11 @@ class AgentWindowManager {
     });
     win.on("closed", () => {
       if (this.window === win) this._forget();
+    });
+    win.on("blur", () => {
+      if (this.window === win) {
+        this.windowManager.desktopActionController?.handleWindowBlur?.();
+      }
     });
     // A reload (development, or the error screen's Reload) is a new renderer:
     // it starts hidden with no take, and says when it is ready again. Only a
@@ -321,6 +389,7 @@ class AgentWindowManager {
     this.linuxFocusRequest = null;
     clearTimeout(this.linuxFocusRetry);
     this._applyVoiceState("idle");
+    this.windowManager.desktopActionController?.handleWindowHiddenOrClosed?.();
   }
 
   _send(channel, payload, isCurrent) {
@@ -395,6 +464,7 @@ class AgentWindowManager {
     this.layout = "pill";
     this.wide = false;
     if (this.anchor) this._applyBounds();
+    this.windowManager.desktopActionController?.handleWindowHiddenOrClosed?.();
   }
 
   _place(display) {

@@ -147,6 +147,7 @@ Module._load = function loadWithStubs(request, parent, isMain) {
 const { AgentWindowManager } = require("../../src/helpers/agentWindowManager");
 const { AGENT_LAYOUT_SIZES, WAITING_PILL_SIZE } = require("../../src/helpers/agentWindowPlacement");
 Module._load = originalLoad;
+const { DesktopActionController } = require("../../src/helpers/desktopActionController");
 
 function createWindowManager(overrides = {}) {
   const events = [];
@@ -967,4 +968,463 @@ test("a Slack window title that can't be read is no title, and nothing is left u
   assert.equal(await manager.slackWindowTitle(fromAgent(win)), null);
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(unhandled, []);
+});
+
+test("Windows: second unfocused hotkey while recording preserves the first desktop-action turn and skips re-capture", async (t) => {
+  const observed = [];
+  const strictTarget = { hwnd: 1234, title: "Notepad", processName: "notepad.exe" };
+  const controller = new DesktopActionController({ platform: "win32" });
+  t.after(() => controller.dispose());
+
+  const originalBeginTurn = controller.beginTurn.bind(controller);
+  controller.beginTurn = (args) => {
+    observed.push(["beginTurn", args]);
+    return originalBeginTurn(args);
+  };
+
+  const windowManager = createWindowManager({
+    desktopActionController: controller,
+    textEditMonitor: {
+      captureTargetPid: async () => {
+        observed.push("captureTargetPid");
+        return 42;
+      },
+    },
+    selectionManager: {
+      captureTarget: async (opts) => {
+        observed.push(["captureTarget", opts]);
+      },
+      captureStrictDesktopTarget: async () => {
+        observed.push("captureStrictDesktopTarget");
+        return strictTarget;
+      },
+    },
+  });
+
+  const { manager, win } = await openedManager({ platform: "win32", windowManager });
+  t.after(() => manager.dragManager.cleanup());
+
+  const firstHotkey = win.sent.find((msg) => msg.channel === "agent-window-hotkey");
+  assert.ok(firstHotkey, "first press emits agent-window-hotkey");
+  assert.equal(firstHotkey.payload.external, true);
+  assert.equal(typeof firstHotkey.payload.desktopActionTurnId, "string");
+  const firstTurnId = firstHotkey.payload.desktopActionTurnId;
+  assert.equal(controller._activeTurn?.turnId, firstTurnId);
+  assert.equal(controller.getPublicState().turnId, firstTurnId);
+  assert.deepEqual(controller._activeTurn?.capturedTarget, strictTarget);
+  assert.deepEqual(observed, [
+    "captureTargetPid",
+    ["captureTarget", { force: true }],
+    ["beginTurn", { webContentsId: null, capturedTarget: null }],
+    "captureStrictDesktopTarget",
+  ]);
+
+  // Recording starts (useAgentVoice admits mic then confirms active recording once getUserMedia opens);
+  // the pill is visible and unfocused, so a second press is still external.
+  assert.equal(manager.setVoiceState(fromAgent(win), "recording", "take-1"), true);
+  assert.equal(manager.setVoiceState(fromAgent(win), "recording", "take-1"), true);
+  assert.equal(win.isVisible(), true);
+  assert.equal(win.isFocused(), false);
+  win.sent.length = 0;
+
+  manager.handleHotkey();
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.deepEqual(win.sent, [
+    { channel: "agent-window-hotkey", payload: { external: true } },
+  ]);
+  assert.equal(controller._activeTurn?.turnId, firstTurnId, "first turn ID preserved in main controller");
+  assert.equal(controller.getPublicState().turnId, firstTurnId);
+  assert.deepEqual(controller._activeTurn?.capturedTarget, strictTarget);
+  assert.equal(
+    observed.length,
+    4,
+    "no second captureTargetPid, captureTarget, captureStrictDesktopTarget, or beginTurn"
+  );
+});
+
+test("Windows: hide, renderer loss, and unguarded blur notify desktopActionController", async (t) => {
+  const controller = new DesktopActionController({ platform: "win32" });
+  t.after(() => controller.dispose());
+  const windowManager = createWindowManager({ desktopActionController: controller });
+  const { manager, win } = await openedManager({ platform: "win32", windowManager });
+  t.after(() => manager.dragManager.cleanup());
+
+  // Native blur while captured does not cancel; blur while waiting-for-user without a dialog does.
+  assert.equal(controller.getPublicState().state, "captured");
+  win.listeners.get("blur")();
+  assert.equal(controller.getPublicState().state, "captured");
+
+  controller._activeTurn.state = "waiting-for-user";
+  controller._activeTurn.dialogOpen = true;
+  win.listeners.get("blur")();
+  assert.equal(controller.getPublicState().state, "waiting-for-user");
+
+  controller._activeTurn.dialogOpen = false;
+  win.listeners.get("blur")();
+  assert.equal(controller.getPublicState().state, "cancelled");
+  assert.equal(controller.getPublicState().code, "focus_lost");
+
+  // Hiding the window cancels an active turn.
+  manager.handleHotkey();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(controller.getPublicState().state, "captured");
+  manager.hide(fromAgent(win));
+  assert.equal(controller.getPublicState().state, "cancelled");
+  assert.equal(controller.getPublicState().code, "window_closed");
+
+  // Renderer crash (_forget) cancels an active turn.
+  manager.handleHotkey();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(controller.getPublicState().state, "captured");
+  win.contentsListeners.get("render-process-gone")({}, { reason: "crashed" });
+  assert.equal(controller.getPublicState().state, "cancelled");
+  assert.equal(controller.getPublicState().code, "window_closed");
+});
+
+test("Windows: hotkey ignores planning, prepared, waiting-for-user, and executing turns without capture, _show, renderer event, or new ID", async (t) => {
+  let releaseExecute = null;
+  let preparedStateObserved = false;
+  let captureStrictCount = 0;
+  let captureTargetCount = 0;
+  let captureTargetPidCount = 0;
+  let beginTurnCount = 0;
+  let showCalls = 0;
+
+  let managerRef = null;
+  let winRef = null;
+
+  const fakeClient = {
+    async callEnvelope(envelope) {
+      if (envelope.phase === "prepare") {
+        return {
+          v: 1,
+          turnId: envelope.turnId,
+          actionId: envelope.actionId,
+          state: "prepared",
+          code: "prepared",
+          targetAlias: "pk",
+        };
+      }
+      if (envelope.phase === "execute") {
+        return new Promise((resolve) => {
+          releaseExecute = () =>
+            resolve({
+              v: 1,
+              turnId: envelope.turnId,
+              actionId: envelope.actionId,
+              state: "verified",
+              code: "verified",
+              targetAlias: "pk",
+              evidenceCode: "ok",
+              boardStatus: "logged",
+            });
+        });
+      }
+      return {
+        v: 1,
+        turnId: envelope.turnId,
+        actionId: envelope.actionId,
+        state: "cancelled",
+        code: "ok",
+        targetAlias: "pk",
+        boardStatus: "logged",
+      };
+    },
+    async dispose() {},
+  };
+
+  const controller = new DesktopActionController({
+    platform: "win32",
+    client: fakeClient,
+    dialog: { showMessageBox: async () => ({ response: 0 }) },
+    onStateChange: (snapshot) => {
+      if (snapshot.state === "prepared" && managerRef && winRef) {
+        preparedStateObserved = true;
+        const beforePreparedTurnId = snapshot.turnId;
+        const beforeSent = winRef.sent.length;
+        const beforeCaptures = captureStrictCount + captureTargetCount + captureTargetPidCount;
+        const beforeBegin = beginTurnCount;
+        const beforeShow = showCalls;
+        managerRef.handleHotkey();
+        assert.equal(controller.getPublicState().turnId, beforePreparedTurnId);
+        assert.equal(captureStrictCount + captureTargetCount + captureTargetPidCount, beforeCaptures);
+        assert.equal(beginTurnCount, beforeBegin);
+        assert.equal(showCalls, beforeShow);
+        assert.equal(winRef.sent.length, beforeSent);
+      }
+    },
+  });
+  t.after(() => controller.dispose());
+
+  const origBeginTurn = controller.beginTurn.bind(controller);
+  controller.beginTurn = (args) => {
+    beginTurnCount += 1;
+    return origBeginTurn(args);
+  };
+
+  const windowManager = createWindowManager({
+    desktopActionController: controller,
+    textEditMonitor: {
+      captureTargetPid: async () => {
+        captureTargetPidCount += 1;
+        return 42;
+      },
+    },
+    selectionManager: {
+      captureTarget: async () => {
+        captureTargetCount += 1;
+      },
+      captureStrictDesktopTarget: async () => {
+        captureStrictCount += 1;
+        return Object.freeze({
+          kind: "win32-notepad-strict",
+          appName: "Notepad",
+          documentTitle: "doc1.txt",
+        });
+      },
+    },
+  });
+
+  const { manager, win } = await openedManager({ platform: "win32", windowManager });
+  t.after(() => manager.dragManager.cleanup());
+  managerRef = manager;
+  winRef = win;
+
+  const origShow = manager._show.bind(manager);
+  manager._show = (...args) => {
+    showCalls += 1;
+    return origShow(...args);
+  };
+
+  const firstTurnId = controller.getPublicState().turnId;
+  assert.equal(typeof firstTurnId, "string");
+  assert.equal(controller.getPublicState().hasCapturedTarget, true);
+  assert.equal(manager.voiceState, "idle");
+
+  const assertHotkeyIgnored = (expectedState) => {
+    assert.equal(controller.getPublicState().state, expectedState);
+    win.sent.length = 0;
+    const prevStrict = captureStrictCount;
+    const prevTarget = captureTargetCount;
+    const prevPid = captureTargetPidCount;
+    const prevBegin = beginTurnCount;
+    const prevShow = showCalls;
+
+    manager.handleHotkey();
+    assert.equal(captureStrictCount, prevStrict, `${expectedState}: no strict capture`);
+    assert.equal(captureTargetCount, prevTarget, `${expectedState}: no selection capture`);
+    assert.equal(captureTargetPidCount, prevPid, `${expectedState}: no pid capture`);
+    assert.equal(beginTurnCount, prevBegin, `${expectedState}: no new beginTurn`);
+    assert.equal(showCalls, prevShow, `${expectedState}: no _show`);
+    assert.deepEqual(win.sent, [], `${expectedState}: no agent-window-hotkey sent`);
+  };
+
+  // 1. planning (idle voice)
+  assert.equal(controller.beginPlanning({ turnId: firstTurnId, webContentsId: null }).ok, true);
+  assertHotkeyIgnored("planning");
+  assert.equal(controller.getPublicState().turnId, firstTurnId);
+
+  // 2. waiting-for-user (idle voice)
+  const propApproval = await controller.proposeAction({
+    turnId: firstTurnId,
+    webContentsId: null,
+    intent: { kind: "terminal_recipe", recipe: "openwhispr_git_status" },
+  });
+  assert.equal(propApproval.ok, true);
+  assertHotkeyIgnored("waiting-for-user");
+  assert.equal(controller.getPublicState().turnId, firstTurnId);
+
+  // 3. executing (idle voice, approval granted while execute awaits)
+  const approvalPromise = controller.requestApproval({
+    turnId: firstTurnId,
+    actionId: propApproval.state.actionId,
+    webContentsId: null,
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assertHotkeyIgnored("executing");
+  assert.equal(controller.getPublicState().turnId, firstTurnId);
+
+  releaseExecute();
+  const finishedFirst = await approvalPromise;
+  assert.equal(finishedFirst.state.state, "verified");
+
+  // 4. Terminal state permits a fresh capture and a new turn ID, then test `prepared` via read-only action
+  win.sent.length = 0;
+  manager.handleHotkey();
+  await new Promise((resolve) => setImmediate(resolve));
+  const secondTurnId = controller.getPublicState().turnId;
+  assert.notEqual(secondTurnId, firstTurnId);
+  assert.equal(win.sent.length, 1);
+  assert.deepEqual(win.sent[0], {
+    channel: "agent-window-hotkey",
+    payload: { external: true, desktopActionTurnId: secondTurnId },
+  });
+
+  // Trigger read-only proposeAction which transitions through `prepared` (asserted in onStateChange) into `executing`
+  const readOnlyExecPromise = controller.proposeAction({
+    turnId: secondTurnId,
+    webContentsId: null,
+    intent: { kind: "open_page", page: "agent_board" },
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(preparedStateObserved, true, "real controller entered prepared state and ignored hotkey");
+  assertHotkeyIgnored("executing");
+
+  releaseExecute();
+  await readOnlyExecPromise;
+  assert.equal(controller.getPublicState().state, "verified");
+});
+
+test("Windows: captured state drops idle and transcribing presses, forwards recording stop without ID, and preserves focused-HUD and terminal behavior", async (t) => {
+  let strictCounter = 0;
+  let captureTargetCount = 0;
+  let capturePidCount = 0;
+  let showCalls = 0;
+
+  const controller = new DesktopActionController({ platform: "win32" });
+  t.after(() => controller.dispose());
+
+  const windowManager = createWindowManager({
+    desktopActionController: controller,
+    textEditMonitor: {
+      captureTargetPid: async () => {
+        capturePidCount += 1;
+        return 77;
+      },
+    },
+    selectionManager: {
+      captureTarget: async () => {
+        captureTargetCount += 1;
+      },
+      captureStrictDesktopTarget: async () => {
+        strictCounter += 1;
+        return Object.freeze({
+          kind: "win32-notepad-strict",
+          appName: "Notepad",
+          documentTitle: `note-${strictCounter}.txt`,
+        });
+      },
+    },
+  });
+
+  const { manager, win } = await openedManager({ platform: "win32", windowManager });
+  t.after(() => manager.dragManager.cleanup());
+
+  const origShow = manager._show.bind(manager);
+  manager._show = (...args) => {
+    showCalls += 1;
+    return origShow(...args);
+  };
+
+  const firstTurnId = controller.getPublicState().turnId;
+  assert.equal(controller.getPublicState().state, "captured");
+  assert.equal(strictCounter, 1);
+  assert.equal(captureTargetCount, 1);
+  assert.equal(capturePidCount, 1);
+  assert.equal(controller._activeTurn.capturedTarget.documentTitle, "note-1.txt");
+
+  // Second external press while voiceState is still idle (e.g. mic opening) in `captured` -> dropped completely
+  win.sent.length = 0;
+  manager.handleHotkey();
+  assert.deepEqual(win.sent, []);
+  assert.equal(showCalls, 0);
+  assert.equal(strictCounter, 1);
+  assert.equal(captureTargetCount, 1);
+  assert.equal(capturePidCount, 1);
+  assert.equal(controller.getPublicState().turnId, firstTurnId);
+
+  // First setVoiceState("recording", attempt) is mic admission while getUserMedia is still opening -> press is dropped
+  assert.equal(manager.setVoiceState(fromAgent(win), "recording", "take-1"), true);
+  assert.equal(manager.isRecording(), true);
+  manager.handleHotkey();
+  assert.deepEqual(win.sent, [], "press while mic is still opening is dropped");
+  assert.equal(showCalls, 0);
+  assert.equal(strictCounter, 1);
+  assert.equal(controller.getPublicState().turnId, firstTurnId);
+
+  // Second setVoiceState("recording", attempt) confirms active recording; two rapid presses forward at most ONE stop event
+  assert.equal(manager.setVoiceState(fromAgent(win), "recording", "take-1"), true);
+  manager.handleHotkey();
+  manager.handleHotkey();
+  assert.deepEqual(
+    win.sent,
+    [{ channel: "agent-window-hotkey", payload: { external: true } }],
+    "two rapid presses after recording forward at most one stop event"
+  );
+  assert.equal("desktopActionTurnId" in win.sent[0].payload, false);
+  assert.equal(showCalls, 0);
+  assert.equal(strictCounter, 1);
+  assert.equal(controller.getPublicState().turnId, firstTurnId);
+  // Transcribing in `captured` -> external press dropped completely
+  assert.equal(manager.setVoiceState(fromAgent(win), "transcribing", "take-1"), true);
+  win.sent.length = 0;
+  manager.handleHotkey();
+  assert.deepEqual(win.sent, []);
+  assert.equal(showCalls, 0);
+  assert.equal(strictCounter, 1);
+  assert.equal(controller.getPublicState().turnId, firstTurnId);
+
+  // Return voice to idle and finish turn into terminal state -> fresh external press captures and mints new ID
+  assert.equal(manager.setVoiceState(fromAgent(win), "idle", "take-1"), true);
+  await controller.cancelTurn({ turnId: firstTurnId, reason: "user_cancelled" });
+  assert.equal(controller.getPublicState().state, "cancelled");
+
+  win.sent.length = 0;
+  manager.handleHotkey();
+  await new Promise((resolve) => setImmediate(resolve));
+  const secondTurnId = controller.getPublicState().turnId;
+  assert.notEqual(secondTurnId, firstTurnId);
+  assert.equal(strictCounter, 2);
+  assert.equal(captureTargetCount, 2);
+  assert.equal(capturePidCount, 2);
+  assert.equal(showCalls, 1);
+  assert.equal(controller._activeTurn.capturedTarget.documentTitle, "note-2.txt");
+  assert.deepEqual(win.sent, [
+    { channel: "agent-window-hotkey", payload: { external: true, desktopActionTurnId: secondTurnId } },
+  ]);
+
+  // Focused HUD input (external === false) after terminal state sends { external: false } without minting a desktop-action turn
+  await controller.cancelTurn({ turnId: secondTurnId, reason: "user_cancelled" });
+  manager.setLayout(fromAgent(win), { layout: "typing", focus: true });
+  assert.equal(win.isVisible() && win.isFocused(), true);
+  win.sent.length = 0;
+  manager.handleHotkey();
+  assert.deepEqual(win.sent, [{ channel: "agent-window-hotkey", payload: { external: false } }]);
+  assert.equal(strictCounter, 2);
+  assert.equal(controller.getPublicState().turnId, secondTurnId);
+  assert.equal(controller.getPublicState().state, "cancelled");
+});
+
+test("Windows: policy-blocked hotkey does not spawn captureStrictDesktopTarget", async (t) => {
+  let strictCaptureCalls = 0;
+  const controller = new DesktopActionController({
+    platform: "win32",
+    policyManager: {
+      getState: () => ({ managed: true, resolved: true, agentAllowed: false, epoch: 1 }),
+    },
+  });
+  t.after(() => controller.dispose());
+
+  const windowManager = createWindowManager({
+    desktopActionController: controller,
+    selectionManager: {
+      captureTarget: async () => {},
+      captureStrictDesktopTarget: async () => {
+        strictCaptureCalls += 1;
+        return { kind: "win32-notepad-strict" };
+      },
+    },
+  });
+
+  const { manager, win } = await openedManager({ platform: "win32", windowManager });
+  t.after(() => manager.dragManager.cleanup());
+
+  assert.equal(strictCaptureCalls, 0);
+  assert.equal(controller.getPublicState().state, "idle");
+  const firstHotkey = win.sent.find((msg) => msg.channel === "agent-window-hotkey");
+  assert.deepEqual(firstHotkey, {
+    channel: "agent-window-hotkey",
+    payload: { external: true },
+  });
 });

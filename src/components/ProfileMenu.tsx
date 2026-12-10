@@ -29,30 +29,13 @@ export default function ProfileMenu({
   onOpenSettings,
   onOpenReferrals,
   onSignOut,
-}: ProfileMenuProps): React.ReactElement {
+}: ProfileMenuProps): React.ReactElement | null {
   const { t } = useTranslation();
   const { isSignedIn, isLoaded, user, isOfflineAccount } = useAuth();
   const usage = useUsage();
   const { planLabel } = useAccountPlan(usage);
 
-  // Until the session settles a signed-in user reads as signed out; hold the slot instead of
-  // flashing Sign in.
-  if (!isLoaded) return <span aria-hidden="true" className="h-8 w-8 shrink-0" />;
-
-  // Signed out there is nothing to choose between: Profile is where sign-in lives.
-  if (!isSignedIn || !user) {
-    return (
-      <button
-        type="button"
-        onClick={() => onOpenSettings("account")}
-        aria-label={t("common.signIn")}
-        title={t("common.signIn")}
-        className={triggerClass}
-      >
-        <UserCircle size={20} className="text-primary/55" />
-      </button>
-    );
-  }
+  if (!isLoaded || !isSignedIn || !user) return null;
 
   const name = user.name || t("sidebar.defaultUser");
 

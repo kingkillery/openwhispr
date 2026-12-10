@@ -87,7 +87,9 @@ const APP_CHANNEL = resolveAppChannel();
 process.env.OPENWHISPR_CHANNEL = APP_CHANNEL;
 
 function configureChannelUserDataPath() {
-  if (APP_CHANNEL === "production") {
+  // A dev-only isolated profile (e.g. the desktop-action refusal fixture) passes
+  // --user-data-dir; keep it instead of the shared channel profile.
+  if (APP_CHANNEL === "production" || app.commandLine?.hasSwitch?.("user-data-dir")) {
     return;
   }
 
@@ -322,6 +324,9 @@ const TextEditMonitor = require("./src/helpers/textEditMonitor");
 const SelectionManager = require("./src/helpers/selectionManager");
 const { PermissionGuideManager } = require("./src/helpers/permissionGuideManager");
 const { AgentWindowManager } = require("./src/helpers/agentWindowManager");
+const { DesktopActionController } = require("./src/helpers/desktopActionController");
+const { DesktopActionClient } = require("./src/helpers/desktopActionClient");
+const { OmpkSidecarClient } = require("./src/helpers/ompkSidecarClient");
 const WhisperCudaManager = require("./src/helpers/whisperCudaManager");
 const WhisperVulkanManager = require("./src/helpers/whisperVulkanManager");
 const {
@@ -745,6 +750,29 @@ function initializeCoreManagers() {
   windowManager.linuxKeyManager = linuxKeyManager;
   windowManager.permissionGuide = new PermissionGuideManager(windowManager);
   windowManager.agentWindow = new AgentWindowManager(windowManager);
+  if (process.platform === "win32") {
+    const { dialog } = require("electron");
+    const ompkSidecarClient = new OmpkSidecarClient();
+    windowManager.ompkSidecarClient = ompkSidecarClient;
+    // Unpackaged development builds only: lets a test-owned instance point the
+    // bridge at an isolated ledger / invalid Board endpoint at construction time.
+    const bridgeExtraEnvEntries =
+      !app.isPackaged && APP_CHANNEL === "development"
+        ? ["PK_BOARD_URL", "PK_DESKTOP_ACTIONS_LEDGER_PATH"]
+            .filter((k) => process.env[k])
+            .map((k) => [k, process.env[k]])
+        : [];
+    const bridgeExtraEnv =
+      bridgeExtraEnvEntries.length > 0 ? Object.fromEntries(bridgeExtraEnvEntries) : null;
+    windowManager.desktopActionController = new DesktopActionController({
+      agentWindowManager: windowManager.agentWindow,
+      selectionManager,
+      client: new DesktopActionClient(bridgeExtraEnv ? { extraEnv: bridgeExtraEnv } : undefined),
+      ompkPlannerRunner: (params) => ompkSidecarClient.planDesktopAction(params),
+      dialog,
+    });
+    if (ompkSidecarClient.getConfigStatus().ready) ompkSidecarClient.warmup().catch(() => {});
+  }
   if (process.platform === "linux") {
     windowManager.hotkeyManager.nativeListenerProbe = (hotkey) =>
       linuxKeyManager.checkAvailability(hotkey);
@@ -788,6 +816,12 @@ function initializeCoreManagers() {
 }
 
 function registerSidecars() {
+  if (windowManager?.desktopActionController) {
+    sidecarRegistry.register("desktop-actions", () => windowManager.desktopActionController.dispose());
+  }
+  if (windowManager?.ompkSidecarClient) {
+    sidecarRegistry.register("ompk-sidecar", () => windowManager.ompkSidecarClient.dispose());
+  }
   if (whisperManager) sidecarRegistry.register("whisper", () => whisperManager.stopServer());
   if (parakeetManager) sidecarRegistry.register("parakeet", () => parakeetManager.stopServer());
   if (diarizationManager) {

@@ -88,6 +88,11 @@ const {
   realtimeSelection,
   runningOperationAllowed,
 } = require("./productPolicy");
+const {
+  isAgentAllowed,
+  isLlmSelectionAllowed,
+  isPolicyActionAllowed,
+} = require("../stores/policyRules.ts");
 const { createCloudConfigRequestHandler } = require("./cloudConfigRequest");
 const { extractAnthropicText, describeMissingAnthropicText } = require("./anthropicResponse");
 const {
@@ -120,6 +125,38 @@ const {
   createConnectorAuthLookup,
   POLICY_TIMEOUT_MS,
 } = require("./connectors/connectorIpc");
+const { registerDesktopActionIpc } = require("./desktopActionIpc");
+
+function createDesktopActionPolicyAdapter({ getCurrent, getAppVersion, subscribe }) {
+  return {
+    subscribe,
+    getDesktopActionPolicy(options = {}) {
+      const snapshot = typeof getCurrent === "function" ? getCurrent() : null;
+      const epoch = Number.isSafeInteger(snapshot?.revision) ? snapshot.revision : 0;
+      if (!snapshot || typeof snapshot !== "object") {
+        return { allowed: false, epoch, reason: "managed_policy_unresolved" };
+      }
+      if (!snapshot.success || (snapshot.managed && !snapshot.policy)) {
+        return { allowed: false, epoch, reason: "managed_policy_unresolved" };
+      }
+      const state = productPolicyState(snapshot, getAppVersion());
+      if (!isPolicyActionAllowed(state) || !isAgentAllowed(state)) {
+        return { allowed: false, epoch, reason: "policy_blocked" };
+      }
+      if (options?.remoteModel) {
+        // OMPK runs external model providers outside OpenWhispr's managed provider
+        // validation; unmanaged users pass through, while managed policies fail closed.
+        if (
+          snapshot.localOnly ||
+          !isLlmSelectionAllowed(state, { mode: "providers", provider: "ompk" })
+        ) {
+          return { allowed: false, epoch, reason: "policy_remote_model_blocked" };
+        }
+      }
+      return { allowed: true, epoch, reason: null };
+    },
+  };
+}
 const { createNoteAttendeesLookup, searchContacts } = require("./connectors/contactSearch");
 // The renderer's ModelRegistry is not main-loadable; the route resolver only
 // needs {id, baseUrl} per provider.
@@ -9893,6 +9930,7 @@ class IPCHandlers {
           cookieGeneration === state.generation,
       };
     };
+    const desktopActionPolicyListeners = new Set();
     this.effectivePolicyManager = createEffectivePolicyManager({
       devicePolicy: this.managedDevicePolicy,
       workspacePolicyManager: {
@@ -9930,6 +9968,13 @@ class IPCHandlers {
         else if (snapshot.success || snapshot.policy) {
           this._retireDisallowedProductWork(snapshot);
           if (snapshot.success) this._startRemoteProductWork();
+        }
+        for (const listener of desktopActionPolicyListeners) {
+          try {
+            listener(snapshot);
+          } catch {
+            // ignore listener errors
+          }
         }
         broadcastToWindows("effective-policy-changed", snapshot);
       },
@@ -10295,6 +10340,24 @@ class IPCHandlers {
             : "not-applicable",
       }),
     });
+    if (this.windowManager?.desktopActionController) {
+      this.windowManager.desktopActionController.setPolicyManager?.(
+        createDesktopActionPolicyAdapter({
+          getCurrent: () => this.effectivePolicyManager.getCurrent(),
+          getAppVersion: () => app.getVersion(),
+          subscribe: (listener) => {
+            desktopActionPolicyListeners.add(listener);
+            return () => desktopActionPolicyListeners.delete(listener);
+          },
+        })
+      );
+      registerDesktopActionIpc({
+        desktopActionController: this.windowManager.desktopActionController,
+        agentWindowManager: this.windowManager.agentWindow,
+        ompkSidecarClient: this.windowManager.ompkSidecarClient,
+        getSettingsWindow: () => this.windowManager.controlPanelWindow,
+      });
+    }
     if (this.connectorManager) {
       registerConnectorIpc({
         ipcMain,
@@ -20350,5 +20413,7 @@ class IPCHandlers {
     return result;
   }
 }
+
+IPCHandlers.createDesktopActionPolicyAdapter = createDesktopActionPolicyAdapter;
 
 module.exports = IPCHandlers;

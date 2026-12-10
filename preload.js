@@ -102,6 +102,18 @@ contextBridge.exposeInMainWorld("electronAPI", {
     "agent-window-hotkey",
     (callback) => (_event, payload) => callback(payload)
   ),
+  desktopActionGetState: () => ipcRenderer.invoke("desktop-action-get-state"),
+  desktopActionGetConfig: () => ipcRenderer.invoke("desktop-action-get-config"),
+  desktopActionListOmpkModels: (payload) => ipcRenderer.invoke("desktop-action-list-ompk-models", payload),
+  desktopActionBeginPlanning: (payload) => ipcRenderer.invoke("desktop-action-begin-planning", payload),
+  desktopActionPropose: (payload) => ipcRenderer.invoke("desktop-action-propose", payload),
+  desktopActionRequestApproval: (payload) => ipcRenderer.invoke("desktop-action-request-approval", payload),
+  desktopActionCancel: (payload) => ipcRenderer.invoke("desktop-action-cancel", payload),
+  desktopActionPlanOmpk: (payload) => ipcRenderer.invoke("desktop-action-plan-ompk", payload),
+  onDesktopActionState: registerListener(
+    "desktop-action-state",
+    (callback) => (_event, state) => callback(state)
+  ),
   onAgentWindowOpen: registerListener(
     "agent-window-open",
     (callback) => (_event, payload) => callback(payload)

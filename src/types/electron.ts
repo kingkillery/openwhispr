@@ -1,4 +1,5 @@
 import type { SarvamMode } from "../utils/sarvam.js";
+import type { DesktopActionPublicState } from "../services/desktopActionPlanner";
 import type { ModelDefinition } from "../models/ModelRegistry";
 import type { ReasoningConfig } from "../services/BaseReasoningService";
 import type { PermissionGuideState, PermissionGuideAction } from "./permissionGuide";
@@ -12,6 +13,32 @@ import type { TechnicalErrorDetailsData } from "../components/ui/useToast";
 import type { ProviderSettingsTarget } from "../utils/describeProviderError";
 import type { RemovedTranscriptSegment } from "../utils/diarizationCompletion";
 import type { SettingsTarget } from "./agentInteractions";
+
+export type OmpkModelUnavailableReason = "no_native_tools" | "unsupported_adapter";
+
+export interface OmpkModelSummary {
+  key: string;
+  provider: string;
+  id: string;
+  name: string;
+  reasoning: boolean;
+  contextWindow: number | null;
+  unavailableReason: OmpkModelUnavailableReason | null;
+}
+
+export interface DesktopActionConfigResult {
+  ok: boolean;
+  platformSupported: boolean;
+  bridgeReady: boolean;
+  bridgeMissing: string[];
+  ompkRestrictedAvailable: boolean;
+  ompkSidecarReady: boolean;
+  ompkPlanAllowed: boolean;
+  ompkPlanReason: string | null;
+  code?: string;
+  error?: string;
+}
+
 import type {
   ManagedEnterpriseConfig,
   ManagedEnterpriseRequestContext,
@@ -1979,7 +2006,33 @@ declare global {
       openAgentWindow?: () => Promise<boolean>;
       submitAgentCommand?: (command: AgentWindowCommand) => Promise<boolean>;
       /** `external`: the press came from another app, whose selection may be captured. */
-      onAgentWindowHotkey?: (callback: (payload: { external: boolean }) => void) => () => void;
+      onAgentWindowHotkey?: (
+        callback: (payload: { external: boolean; desktopActionTurnId?: string | null }) => void
+      ) => () => void;
+      desktopActionGetState?: () => Promise<{ ok: boolean; state?: Record<string, unknown>; code?: string }>;
+      desktopActionGetConfig?: () => Promise<DesktopActionConfigResult>;
+      desktopActionListOmpkModels?: (payload?: { refresh?: boolean }) => Promise<{
+        ok: boolean;
+        models: OmpkModelSummary[];
+        code?: string;
+        error?: string;
+      }>;
+      desktopActionBeginPlanning?: (payload: { turnId: string }) => Promise<{ ok: boolean; code?: string }>;
+      desktopActionPropose?: (payload: {
+        turnId: string;
+        intent: Record<string, unknown>;
+      }) => Promise<{ ok: boolean; code?: string; error?: string; state?: DesktopActionPublicState }>;
+      desktopActionRequestApproval?: (payload: {
+        turnId: string;
+        actionId: string;
+      }) => Promise<{ ok: boolean; code?: string; state?: DesktopActionPublicState }>;
+      desktopActionCancel?: (payload?: { turnId?: string | null }) => Promise<{ ok: boolean; code?: string }>;
+      desktopActionPlanOmpk?: (payload: {
+        turnId: string;
+        utterance: string;
+        model?: string;
+      }) => Promise<{ ok: boolean; proposal?: Record<string, unknown> | null; message?: string; code?: string; error?: string }>;
+      onDesktopActionState?: (callback: (state: Record<string, unknown>) => void) => () => void;
       onAgentWindowOpen?: (
         callback: (payload: { layout: AgentWindowLayout }) => void
       ) => () => void;

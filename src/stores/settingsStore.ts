@@ -1,3 +1,4 @@
+import "../utils/seedPreferredSetup";
 import "../models/registryBootstrap.js";
 import {
   parseSelfHostedSttHeaders,
@@ -586,6 +587,7 @@ const BOOLEAN_SETTINGS = new Set([
   "useCleanupModel",
   "toneStyleEnabled",
   "useDictationAgent",
+  "useLocalDesktopActions",
   "keepLocalModelLoaded",
   "voiceAgentScreenContext",
   "useDictationAgentVisionModel",
@@ -1352,6 +1354,9 @@ export interface SettingsState
   toneStyleEnabled: boolean;
   toneStyles: ToneStyles;
   useDictationAgentVisionModel: boolean;
+  useLocalDesktopActions: boolean;
+  localDesktopActionPlanner: "openwhispr-config" | "ompk-restricted";
+  localDesktopActionOmpkModel: string;
   dictationAgentVisionMode: InferenceMode;
   dictationAgentVisionProvider: string;
   dictationAgentVisionModel: string;
@@ -1496,6 +1501,9 @@ export interface SettingsState
   setAutoGenerateNoteTitle: (value: boolean) => void;
   setUseCleanupModel: (value: boolean) => void;
   setUseDictationAgent: (value: boolean) => void;
+  setUseLocalDesktopActions: (value: boolean) => void;
+  setLocalDesktopActionPlanner: (value: "openwhispr-config" | "ompk-restricted") => void;
+  setLocalDesktopActionOmpkModel: (value: string) => void;
   setCleanupModel: (value: string) => void;
   setCleanupProvider: (value: string) => void;
   setUiLanguage: (language: string) => void;
@@ -1984,6 +1992,12 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   autoGenerateNoteTitle: readBoolean("autoGenerateNoteTitle", true),
   useCleanupModel: readBoolean("useCleanupModel", true),
   useDictationAgent: readBoolean("useDictationAgent", true),
+  useLocalDesktopActions: readBoolean("useLocalDesktopActions", false),
+  localDesktopActionPlanner:
+    readString("localDesktopActionPlanner", "openwhispr-config") === "ompk-restricted"
+      ? "ompk-restricted"
+      : "openwhispr-config",
+  localDesktopActionOmpkModel: readString("localDesktopActionOmpkModel", ""),
   cleanupModel: readString("cleanupModel", ""),
   cleanupProvider: readString("cleanupProvider", "openai"),
 
@@ -2551,6 +2565,11 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   setAutoGenerateNoteTitle: createBooleanSetter("autoGenerateNoteTitle"),
   setUseCleanupModel: createBooleanSetter("useCleanupModel"),
   setUseDictationAgent: createBooleanSetter("useDictationAgent"),
+  setUseLocalDesktopActions: createBooleanSetter("useLocalDesktopActions"),
+  setLocalDesktopActionPlanner: createStringSetter("localDesktopActionPlanner") as (
+    value: "openwhispr-config" | "ompk-restricted"
+  ) => void,
+  setLocalDesktopActionOmpkModel: createStringSetter("localDesktopActionOmpkModel"),
   setCleanupProvider: createStringSetter("cleanupProvider"),
   setCleanupModel: createStringSetter("cleanupModel"),
 

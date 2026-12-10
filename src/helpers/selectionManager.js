@@ -976,6 +976,87 @@ class SelectionManager {
   _sameTarget(a, b) {
     return !!a && !!b && a.kind === b.kind && String(a.id ?? a.pid) === String(b.id ?? b.pid);
   }
+
+  /**
+   * Strict V1 Windows Notepad target capture for local desktop actions.
+   * Retains HWND, PID, process start identity, document/editor identity,
+   * editable/selection/caret anchor, and local change witness.
+   */
+  async captureStrictDesktopTarget() {
+    if (this.platform !== "win32") return null;
+    const raw =
+      typeof this._strictProbeFn === "function"
+        ? await this._strictProbeFn()
+        : await this.captureTarget?.({ force: true });
+    if (!raw || typeof raw !== "object") return null;
+    const exeName = String(raw.exeName || raw.appName || "").toLowerCase();
+    if (!exeName.includes("notepad")) return null;
+    if (raw.isPassword || raw.readOnly || raw.hasSelection) return null;
+    if (raw.editable === false) return null;
+    const hwnd = raw.hwnd ?? raw.id ?? null;
+    const pid = raw.pid ?? null;
+    if (!hwnd || !pid) return null;
+    return {
+      kind: "win32-notepad-strict",
+      hwnd: String(hwnd),
+      pid: Number(pid),
+      processStartId: raw.processStartId ? String(raw.processStartId) : `${pid}`,
+      exeName: "notepad.exe",
+      appName: "Notepad",
+      documentTitle: typeof raw.documentTitle === "string" ? raw.documentTitle : typeof raw.title === "string" ? raw.title : "Untitled",
+      editorIdentity: raw.editorIdentity ? String(raw.editorIdentity) : `${hwnd}:${pid}`,
+      caretAnchor: raw.caretAnchor ?? null,
+      changeWitness: raw.changeWitness ?? null,
+    };
+  }
+
+  /**
+   * Strict V1 Windows Notepad paste. Revalidates HWND, PID, process start identity,
+   * and editor/document identity immediately before insertion. Never claims verified
+   * from a clipboard write alone; never returns surrounding text.
+   */
+  async pasteStrictDesktopTarget(capturedTarget, text) {
+    if (this.platform !== "win32" || !capturedTarget || capturedTarget.kind !== "win32-notepad-strict") {
+      return { status: "failed", evidenceCode: "invalid_captured_target" };
+    }
+    const current = await this.captureStrictDesktopTarget();
+    if (!current) {
+      return { status: "failed", evidenceCode: "target_unavailable" };
+    }
+    if (
+      current.hwnd !== capturedTarget.hwnd ||
+      current.pid !== capturedTarget.pid ||
+      current.processStartId !== capturedTarget.processStartId ||
+      current.editorIdentity !== capturedTarget.editorIdentity
+    ) {
+      return { status: "failed", evidenceCode: "target_changed" };
+    }
+    if (typeof this._strictInsertFn === "function") {
+      return this._strictInsertFn(capturedTarget, text);
+    }
+    if (!this.clipboardManager || typeof this.clipboardManager.pasteText !== "function") {
+      return { status: "failed", evidenceCode: "paste_helper_unavailable" };
+    }
+    const original = this.clipboardManager._snapshotClipboard?.();
+    const baseline = new Set(this.clipboardManager._readClipboardTextAll?.() || []);
+    try {
+      await this.clipboardManager.pasteText(text, {
+        target: { kind: "hwnd", id: capturedTarget.hwnd, pid: capturedTarget.pid },
+      });
+    } catch {
+      this._restoreClipboardIfOurs(original, [text], baseline);
+      return { status: "uncertain", evidenceCode: "notepad_paste_uncertain" };
+    }
+    this._restoreClipboardIfOurs(original, [text], baseline);
+    // Re-probe witness if available; without a readable postcondition witness, report uncertain.
+    if (typeof this._strictVerifyFn === "function") {
+      const verified = await this._strictVerifyFn(capturedTarget, text);
+      return verified
+        ? { status: "verified", evidenceCode: "notepad_paste_verified" }
+        : { status: "uncertain", evidenceCode: "notepad_paste_uncertain" };
+    }
+    return { status: "uncertain", evidenceCode: "notepad_paste_postcondition_unverified" };
+  }
 }
 
 module.exports = SelectionManager;

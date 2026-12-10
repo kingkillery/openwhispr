@@ -146,3 +146,55 @@ export function createToolRegistry(settings: ToolRegistrySettings): ToolRegistry
 
   return registry;
 }
+
+/**
+ * Dedicated factory for local desktop action planning.
+ * Creates a fresh ToolRegistry containing ONLY the inert `pk_desktop_action` proposal tool.
+ * Never filters the ordinary chat registry.
+ */
+export function createDesktopActionProposalRegistry(
+  onProposal: (args: Record<string, unknown>) => void
+): ToolRegistry {
+  const registry = new ToolRegistry();
+  registry.register({
+    name: "pk_desktop_action",
+    readOnly: true,
+    description:
+      "Propose one bounded Windows desktop action on pk: open_page (agent_board), device_status (pk), paste_here (text), or terminal_recipe (openwhispr_git_status). A proposal is not an action.",
+    parameters: {
+      type: "object",
+      properties: {
+        kind: {
+          type: "string",
+          enum: ["open_page", "device_status", "paste_here", "terminal_recipe"],
+          description: "The bounded action kind to propose.",
+        },
+        page: {
+          type: "string",
+          enum: ["agent_board"],
+          description: "Registered page name (required when kind is open_page).",
+        },
+        device: {
+          type: "string",
+          enum: ["pk"],
+          description: "Target device alias (required when kind is device_status).",
+        },
+        text: {
+          type: "string",
+          description: "Exact plain text to paste into the captured Notepad document (required when kind is paste_here, 1-2000 Unicode chars).",
+        },
+        recipe: {
+          type: "string",
+          enum: ["openwhispr_git_status"],
+          description: "Registered terminal recipe (required when kind is terminal_recipe).",
+        },
+      },
+      required: ["kind"],
+    },
+    async execute(args: Record<string, unknown>) {
+      onProposal(args);
+      return { success: true, data: { status: "proposed" }, displayText: "Proposed desktop action." };
+    },
+  });
+  return registry;
+}

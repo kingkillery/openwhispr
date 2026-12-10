@@ -4,6 +4,60 @@
     "name": "OpenAI",
     "models": [
       {
+        "id": "gpt-6.2-astra",
+        "name": "GPT-6.2 Astra",
+        "description": "OpenAI's most capable flagship model for complex reasoning, coding, and agents, 1M context",
+        "tokenParam": "max_completion_tokens",
+        "supportsTemperature": false,
+        "supportsVision": true,
+        "reasoningEffort": {
+          "options": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        }
+      },
+      {
+        "id": "gpt-6.2-sol",
+        "name": "GPT-6.2 Sol",
+        "description": "Go-to GPT-6.2 model balancing intelligence and cost for everyday work and agents, 1M context",
+        "tokenParam": "max_completion_tokens",
+        "supportsTemperature": false,
+        "supportsVision": true,
+        "reasoningEffort": {
+          "options": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultValue": "medium"
+        }
+      },
+      {
+        "id": "gpt-6.1-terra",
+        "name": "GPT-6.1 Terra",
+        "description": "Fast, efficient model for visual reasoning, computer use, and clear natural writing, 1M context",
+        "tokenParam": "max_completion_tokens",
+        "supportsTemperature": false,
+        "supportsVision": true,
+        "reasoningEffort": {
+          "options": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultValue": "medium"
+        }
+      },
+      {
         "id": "gpt-6-astra",
         "name": "GPT-6 Astra",
         "description": "OpenAI's most capable model for coding, computer use, and research, 1M context",
@@ -31,6 +85,25 @@
         "supportsVision": true,
         "reasoningEffort": {
           "options": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultValue": "medium"
+        }
+      },
+      {
+        "id": "gpt-6-sol",
+        "name": "GPT-6 Sol",
+        "description": "Built to power complex coding and agentic workflows, 1M context",
+        "tokenParam": "max_completion_tokens",
+        "supportsTemperature": false,
+        "supportsVision": true,
+        "reasoningEffort": {
+          "options": [
+            "none",
             "low",
             "medium",
             "high",
@@ -140,6 +213,42 @@
         }
       },
       {
+        "id": "gpt-5.4",
+        "name": "GPT-5.4",
+        "description": "Affordable model for coding and complex professional work, 1M context",
+        "tokenParam": "max_completion_tokens",
+        "supportsTemperature": false,
+        "supportsVision": true,
+        "reasoningEffort": {
+          "options": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "defaultValue": "none"
+        }
+      },
+      {
+        "id": "gpt-5.4-mini",
+        "name": "GPT-5.4 Mini",
+        "description": "Strongest mini model for fast coding, computer use, and subagents",
+        "tokenParam": "max_completion_tokens",
+        "supportsTemperature": false,
+        "supportsVision": true,
+        "reasoningEffort": {
+          "options": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "defaultValue": "none"
+        }
+      },
+      {
         "id": "gpt-5.2",
         "name": "GPT-5.2",
         "description": "Strong reasoning model",
@@ -228,7 +337,7 @@
         "replacement": "gpt-6-luna"
       }
     ],
-    "defaultModel": "gpt-6-astra"
+    "defaultModel": "gpt-6.2-sol"
   },
   {
     "id": "anthropic",
