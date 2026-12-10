@@ -43,6 +43,7 @@ import {
   recordLocalSpeechWindow,
   recordPcm16SpeechWindow,
 } from "./localSpeechGate";
+import { conditionFarFieldStream } from "./farFieldAudioConditioner";
 import { reacquireIfDead } from "./micTrackHealth";
 import { isMicWarm, WARMUP_ACQUIRE_TIMEOUT_MS } from "./micWarmState";
 import {
@@ -1035,7 +1036,7 @@ class AudioManager {
             reason === "devicechange" || reason === "devicechange-ended",
             true
           );
-          return await navigator.mediaDevices.getUserMedia(constraints);
+          return conditionFarFieldStream(await navigator.mediaDevices.getUserMedia(constraints));
         } catch (error) {
           logger.debug(
             "Preferred mic unavailable during recovery, falling back to default",
@@ -1043,7 +1044,7 @@ class AudioManager {
             "audio"
           );
           const fallback = await this.getAudioConstraints(true, false, true);
-          return navigator.mediaDevices.getUserMedia(fallback);
+          return conditionFarFieldStream(await navigator.mediaDevices.getUserMedia(fallback));
         }
       },
       onRecovered: (replacement, previous) => this.replaceActiveMic(replacement, previous),
@@ -1732,14 +1733,14 @@ class AudioManager {
     const held = this.micStreamHold.acquireClone(key);
     if (held) {
       this._stampMicWarm();
-      return held;
+      return conditionFarFieldStream(held);
     }
     const stream = await this.acquireHealthyMicStream(
       await navigator.mediaDevices.getUserMedia(constraints),
       constraints
     );
     this._stampMicWarm();
-    return this.micStreamHold.adoptAndClone(stream, key);
+    return conditionFarFieldStream(this.micStreamHold.adoptAndClone(stream, key));
   }
 
   // TTL-gated warm-up used only by the streaming-connection warm-up. The
