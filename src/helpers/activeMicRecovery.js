@@ -1,4 +1,5 @@
 import { CHROMIUM_ALIAS_DEVICE_IDS } from "./microphoneSelection";
+import { getHardwareMicTrack } from "./farFieldAudioConditioner";
 
 const DEFAULT_DEBOUNCE_MS = 250;
 const DEFAULT_MUTE_GRACE_MS = 800;
@@ -153,7 +154,7 @@ export class ActiveMicRecoveryController {
 
   watchTrack(track) {
     this.detachTrack();
-    this.track = track || null;
+    this.track = getHardwareMicTrack(track) || null;
     this.track?.addEventListener?.("ended", this.onTrackEnded);
     this.track?.addEventListener?.("mute", this.onTrackMute);
     this.track?.addEventListener?.("unmute", this.onTrackUnmute);
@@ -252,7 +253,7 @@ export class ActiveMicRecoveryController {
       let track;
       try {
         replacement = await this.acquire(reason);
-        track = replacement?.getAudioTracks?.()[0];
+        track = getHardwareMicTrack(replacement?.getAudioTracks?.()[0]);
         if (!track) throw new Error("No audio track returned");
         if (!this.isCurrent(generation)) {
           stopStream(replacement);

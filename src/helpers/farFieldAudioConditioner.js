@@ -7,6 +7,12 @@
 // soft 4:1 DynamicsCompressor (levels distant speech & guards close speech from
 // clipping) -> MediaStreamAudioDestinationNode.
 
+const hardwareTracks = new WeakMap();
+
+export function getHardwareMicTrack(track) {
+  return hardwareTracks.get(track) ?? track;
+}
+
 export const FAR_FIELD_CONDITIONER_DEFAULTS = Object.freeze({
   highPassHz: 85,
   highPassQ: 0.707,
@@ -143,6 +149,7 @@ export function conditionFarFieldStream(rawStream, options = {}) {
       } catch {}
     }
 
+    hardwareTracks.set(outTrack, rawTrack);
     return outStream;
   } catch {
     try {

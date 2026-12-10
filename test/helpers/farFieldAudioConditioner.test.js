@@ -203,7 +203,16 @@ test("cleans up AudioContext and ends output track if hardware track disconnects
   const rawStream = makeFakeStream(rawTrack);
   conditionFarFieldStream(rawStream, { AudioContextCtor: FakeAudioContext });
 
+  const { ActiveMicRecoveryController } = await import("../../src/helpers/activeMicRecovery.js");
+  const recovery = new ActiveMicRecoveryController({});
+  const reasons = [];
+  recovery.recover = (reason) => reasons.push(reason);
+  await recovery.start(outStream);
+  assert.equal(recovery.track, rawTrack);
+
   rawTrack.emit("ended");
+  assert.deepEqual(reasons, ["ended"]);
+  recovery.stop();
   assert.equal(outTrack.stopped, true);
   assert.equal(ctxClosed, true);
 });
