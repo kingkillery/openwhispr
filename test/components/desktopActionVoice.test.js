@@ -123,6 +123,7 @@ async function mountDesktopActionHud(
     platform = "win32",
     settings: initialSettings = {},
     electronOverrides = {},
+    strictMode = false,
   } = {}
 ) {
   globalThis.__selectionEdits = { calls: [], result: null };
@@ -325,14 +326,13 @@ async function mountDesktopActionHud(
   const host = happyWindow.document.createElement("div");
   happyWindow.document.body.append(host);
   root = createRoot(host);
+  const hud = React.createElement(
+    SettingsProvider,
+    null,
+    React.createElement(ToastProvider, null, React.createElement(AgentWindow))
+  );
   await React.act(async () =>
-    root.render(
-      React.createElement(
-        SettingsProvider,
-        null,
-        React.createElement(ToastProvider, null, React.createElement(AgentWindow))
-      )
-    )
+    root.render(strictMode ? React.createElement(React.StrictMode, null, hud) : hud)
   );
 
   // Exceeds useAgentSurface's RESIZE_WAIT_MS (120ms) across layout transitions.
@@ -383,8 +383,9 @@ async function mountDesktopActionHud(
   };
 }
 
-test("configured planner sends exactly one validated proposal for Check desktop status with zero chat sends", async (t) => {
+test("configured planner under Strict Mode sends exactly one validated proposal and no chat", async (t) => {
   const view = await mountDesktopActionHud(t, {
+    strictMode: true,
     settings: {
       isSignedIn: false,
       localDesktopActionPlanner: "openwhispr-config",
@@ -419,8 +420,9 @@ test("configured planner sends exactly one validated proposal for Check desktop 
   );
 });
 
-test("OMPK restricted planner sends exactly one validated proposal for Check desktop status with zero chat sends", async (t) => {
+test("OMPK restricted planner under Strict Mode sends exactly one validated proposal and no chat", async (t) => {
   const view = await mountDesktopActionHud(t, {
+    strictMode: true,
     settings: {
       isSignedIn: false,
       localDesktopActionPlanner: "ompk-restricted",

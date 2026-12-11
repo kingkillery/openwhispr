@@ -645,8 +645,9 @@ export default function AgentWindow() {
     },
     [showDesktopActionStatus]
   );
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
       mountedRef.current = false;
       pressRef.current += 1;
       cancelCaretDelivery();
@@ -665,9 +666,8 @@ export default function AgentWindow() {
       if (active?.turnId && active.turnId !== pendingTurnId) {
         cancelDesktopActionTurnId(active.turnId);
       }
-    },
-    [cancelCaretDelivery]
-  );
+    };
+  }, [cancelCaretDelivery]);
   // A new function every render; read through a ref so callbacks stay stable.
   const sendRef = useRef(chat.send);
   sendRef.current = chat.send;
