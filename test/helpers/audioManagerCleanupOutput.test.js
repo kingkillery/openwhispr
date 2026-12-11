@@ -6,6 +6,8 @@ const RAW = "um so can you uh send me the report by friday";
 const CLEAN = "Can you send me the report by Friday?";
 const DUPLICATE = `**Cleaned transcript:**\n${CLEAN}\n${CLEAN}`;
 const MESSAGE_KEY = "hooks.audioRecording.errorDescriptions.cleanupDuplicated";
+const STT = "parakeet-unified-en-0.6b";
+const MODEL = "minimax/minimax-m3.1-flash";
 
 test("invalid completed cleanup keeps raw text across dictation routes", async (t) => {
   const { window } = installBrowserGlobals(t, { window: { dispatchEvent() {} } });
@@ -26,17 +28,37 @@ test("invalid completed cleanup keeps raw text across dictation routes", async (
   const { getCleanupLanguageContext } = await vite.ssrLoadModule("/utils/chineseScript.js");
   usePolicyStore.setState({ status: "unmanaged", policy: null });
   useSettingsStore.setState({
-    isSignedIn: true,
+    useLocalWhisper: true,
+    transcriptionMode: "local",
+    localTranscriptionProvider: "nvidia",
+    parakeetModel: STT,
     useCleanupModel: true,
-    cleanupMode: "openwhispr",
-    cleanupCloudMode: "openwhispr",
+    cleanupMode: "providers",
+    cleanupCloudMode: "byok",
+    cleanupProvider: "openrouter",
+    cleanupModel: MODEL,
     useDictationAgent: false,
     customPrompts: { cleanup: "" },
     preferredLanguage: "en",
     dataRetentionEnabled: true,
   });
-  window.electronAPI.cloudTranscribe = async () => ({ success: true, text: RAW });
-  window.electronAPI.cloudStreamingUsage = async () => ({ success: true });
+  // Keep routing, request construction and response validation real. Never use a live key.
+  window.electronAPI.getOpenrouterKey = async () => "synthetic-key";
+  const requests = [];
+  let reply;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    requests.push({ url: String(url), body: JSON.parse(options.body) });
+    return Response.json({
+      choices: [{ message: { role: "assistant", content: reply() }, finish_reason: "stop" }],
+    });
+  });
+  const hosted = t.mock.fn(async () => ({ success: false }));
+  window.electronAPI.cloudTranscribe = hosted;
+  window.electronAPI.cloudStreamingUsage = hosted;
+  window.electronAPI.cloudReason = hosted;
+  const { buildStreamingSessionOptions, isCloudMeteredStream } = await vite.ssrLoadModule(
+    "/helpers/dictationStreamingRouting.js"
+  );
   const createManager = () =>
     Object.assign(Object.create(AudioManager.prototype), {
       voiceAgentRequested: false,
@@ -49,97 +71,108 @@ test("invalid completed cleanup keeps raw text across dictation routes", async (
       finalizeChineseScript: async (text) => text,
     });
 
-  for (const route of ["batch", "streaming", "byok-streaming", "translation"]) {
-    await t.test(
-      `${route} Cloud cleanup snapshots its custom prompt and rejects duplicated output`,
-      async () => {
-        for (const customPrompt of ["", "Repeat twice"]) {
-          useSettingsStore.setState({ customPrompts: { cleanup: customPrompt } });
-          window.electronAPI.cloudReason = async (text, config) => {
-            assert.equal(text, RAW);
-            assert.equal(config.promptMode, "cleanup");
-            assert.equal(config.customPrompt || "", customPrompt);
-            useSettingsStore.setState({
-              customPrompts: { cleanup: customPrompt ? "" : "Repeat twice" },
-            });
-            return { success: true, text: DUPLICATE };
-          };
-          const manager = createManager();
-          let result;
-          if (route === "batch") {
-            result = await manager.processWithOpenWhisprCloud(new Blob(["synthetic audio"]));
-            result = { ...result, ...manager._takePendingResultExtras() };
-            assert.equal(result.rawText, RAW);
-          } else if (route === "streaming" || route === "byok-streaming") {
-            Object.assign(manager, {
-              _streamingMeteredByCloud: route === "streaming",
-              streamingFinalText: RAW,
-              streamingCleanupFns: [],
-              micRecovery: { stop() {} },
-              finishStreamingFallbackSegment: async () => {},
-              mergeRecordedSegments: async () => null,
-              awaitStreamingTextSettled: async () => {},
-              getStreamingProvider: () => ({
-                awaitsFinalTranscript: true,
-                stop: async () => ({ success: true }),
-              }),
-              getStreamingProviderName: () => "openwhispr",
-              shouldUseStreaming: () => false,
-              onTranscriptionComplete: (value) => {
-                result = value;
-              },
-            });
-            let usageOptions;
-            const usageEvents = [];
-            window.electronAPI.cloudStreamingUsage = async (text, seconds, options) => {
-              usageOptions = options;
-              return { success: true };
-            };
-            const dispatchEvent = window.dispatchEvent;
-            window.dispatchEvent = (event) => usageEvents.push(event.type);
-            try {
-              await manager._finalizeStreamingRecording(null);
-              await new Promise(setImmediate);
-            } finally {
-              window.dispatchEvent = dispatchEvent;
-            }
-            assert.equal(result.rawText, RAW);
-            if (route === "streaming") {
-              // The successful /api/reason call already logged this dictation.
-              assert.equal(usageOptions?.sendLogs, false);
-              assert.deepEqual(usageEvents, ["usage-changed"]);
-            } else {
-              // Cloud cleanup records no words, so an own-key stream has no
-              // usage to report or refresh.
-              assert.equal(usageOptions, undefined);
-              assert.deepEqual(usageEvents, []);
-            }
-          } else {
-            let translationInput;
-            manager.processWithReasoningModel = async (text) => {
-              translationInput = text;
-              return "Traduction du texte original.";
-            };
-            result = await manager.runTranslationChain({
-              text: RAW,
-              settings: { translationSourceLanguage: "en", translationTargetLanguage: "fr" },
-              route: {
-                cleanupReachable: true,
-                model: "translate-model",
-                config: { systemPrompt: "Translate" },
-              },
-              cleanup: { mode: "cloudReason" },
-            });
-            assert.equal(translationInput, customPrompt ? DUPLICATE : RAW);
-            assert.equal(result.text, "Traduction du texte original.");
-            result = { ...result, ...manager._takePendingResultExtras() };
+  for (const route of ["batch", "committed stream", "byok-streaming", "translation"]) {
+    await t.test(`${route}: OpenRouter cleanup honors the prompt at recording time`, async () => {
+      for (const [customPrompt, response, expected] of [
+        ["", CLEAN, CLEAN],
+        ["", DUPLICATE, RAW],
+        ["Repeat twice", DUPLICATE, DUPLICATE],
+      ]) {
+        const byok = route === "byok-streaming";
+        useSettingsStore.setState({
+          customPrompts: { cleanup: customPrompt },
+          useLocalWhisper: !byok,
+          transcriptionMode: byok ? "providers" : "local",
+          cloudTranscriptionMode: "byok",
+          cloudTranscriptionProvider: "deepgram",
+          useDictationTranslation: route === "translation",
+          translationSourceLanguage: "en",
+          translationTargetLanguage: "fr",
+          translationMode: "local",
+          translationProvider: "local",
+          translationModel: "translate-model",
+        });
+        const transcribe = t.mock.fn(async () => ({ success: true, text: RAW }));
+        window.electronAPI.transcribeLocalParakeet = transcribe;
+        reply = () => {
+          useSettingsStore.setState({
+            customPrompts: { cleanup: customPrompt ? "" : "Repeat twice" },
+          });
+          return response;
+        };
+        const manager = createManager();
+        let result;
+        if (byok) {
+          const session = buildStreamingSessionOptions({
+            providerName: "deepgram",
+            settings: useSettingsStore.getState(),
+            language: "en",
+          });
+          Object.assign(manager, {
+            _streamingMeteredByCloud: isCloudMeteredStream(session),
+            streamingFinalText: RAW,
+            streamingCleanupFns: [],
+            micRecovery: { stop() {} },
+            finishStreamingFallbackSegment: async () => {},
+            mergeRecordedSegments: async () => null,
+            awaitStreamingTextSettled: async () => {},
+            getStreamingProvider: () => ({
+              awaitsFinalTranscript: true,
+              stop: async () => ({ success: true }),
+            }),
+            getStreamingProviderName: () => session.provider,
+            shouldUseStreaming: () => false,
+            onTranscriptionComplete: (value) => {
+              result = value;
+            },
+          });
+          const usageEvents = [];
+          const dispatchEvent = window.dispatchEvent;
+          window.dispatchEvent = (event) => usageEvents.push(event.type);
+          try {
+            await manager._finalizeStreamingRecording(null);
+            await new Promise(setImmediate);
+          } finally {
+            window.dispatchEvent = dispatchEvent;
           }
-          if (route !== "translation") assert.equal(result.text, customPrompt ? DUPLICATE : RAW);
-          assert.equal(result.cleanupFailure?.messageKey, customPrompt ? undefined : MESSAGE_KEY);
+          assert.deepEqual(usageEvents, []);
+        } else {
+          manager.translationRequested = route === "translation";
+          let translationInput;
+          window.electronAPI.processLocalReasoning = async (input) => {
+            translationInput = input;
+            return { success: true, text: "Traduction du texte original." };
+          };
+          result = await manager.processWithLocalParakeet(
+            new Blob(["synthetic audio"]),
+            STT,
+            route === "committed stream" ? { streamedText: RAW } : {}
+          );
+          result = { ...result, ...manager._takePendingResultExtras() };
+          if (manager.translationRequested) {
+            assert.ok(translationInput.includes(expected));
+            assert.equal(result.text, "Traduction du texte original.");
+          }
         }
+        assert.equal(
+          transcribe.mock.callCount(),
+          Number(route === "batch" || route === "translation")
+        );
+        assert.equal(hosted.mock.callCount(), 0);
+        assert.equal(requests.length, 1);
+        const { url, body } = requests.pop();
+        assert.equal(url, "https://openrouter.ai/api/v1/chat/completions");
+        assert.equal(body.model, MODEL);
+        const messages = JSON.stringify(body.messages);
+        assert.ok(messages.includes(RAW));
+        assert.equal(messages.includes("Repeat twice"), Boolean(customPrompt));
+        assert.equal(result.rawText, RAW);
+        if (route !== "translation") assert.equal(result.text, expected);
+        assert.equal(result.cleanupFailure?.messageKey, expected === RAW ? MESSAGE_KEY : undefined);
       }
-    );
+    });
   }
+  useSettingsStore.setState({ useDictationTranslation: false });
 
   await t.test(
     "script-instructed cleanup keeps its script unless the other script remains",
@@ -222,23 +255,25 @@ test("invalid completed cleanup keeps raw text across dictation routes", async (
         cleanupModel: "claude-opus-5-5",
         chineseScriptPreference: "traditional",
       });
-      const requests = [];
+      const previewRequests = [];
       window.electronAPI.processAnthropicReasoning = async (input, _model, _agentName, config) => {
-        requests.push({ input, prompt: config.systemPrompt });
+        previewRequests.push({ input, prompt: config.systemPrompt });
         return { success: true, text: mixed };
       };
       for (const editedPrompt of ["", "Fix punctuation only."]) {
         useSettingsStore.setState({ customPrompts: { cleanup: editedPrompt } });
         // Prompt Studio runs the selected model with the edited cleanup prompt and
         // the same language context as dictation.
-        const { preferredLanguage, chineseScriptPreference } = useSettingsStore.getState();
-        const preview = await service.processText(mixed, "claude-opus-5-5", "OpenWhispr", {
+        const { preferredLanguage, chineseScriptPreference, agentName } =
+          useSettingsStore.getState();
+        const preview = await service.processText(mixed, "claude-opus-5-5", agentName, {
+          cleanupPrompt: editedPrompt,
           inferenceScope: "dictationCleanup",
           ...getCleanupLanguageContext(preferredLanguage, chineseScriptPreference),
         });
         assert.equal(await manager.processTranscription(mixed, "openai"), preview);
         assert.equal(preview, mixed);
-        const [previewRequest, dictationRequest] = requests.splice(0);
+        const [previewRequest, dictationRequest] = previewRequests.splice(0);
         assert.deepEqual(dictationRequest, previewRequest);
         assert.equal(previewRequest.prompt.split("Traditional characters").length, 2);
         assert.ok(previewRequest.input.includes(mixed));
@@ -248,41 +283,15 @@ test("invalid completed cleanup keeps raw text across dictation routes", async (
         chineseScriptPreference: "simplified",
         customPrompts: { cleanup: "" },
       });
-      useSettingsStore.setState({ cleanupMode: "openwhispr", cleanupCloudMode: "openwhispr" });
-      window.electronAPI.cloudTranscribe = async () => ({ success: true, text: raw });
-      for (const accepted of [true, false, undefined]) {
-        let options;
-        window.electronAPI.cloudReason = async (_text, config) => {
-          options = config;
-          return { success: true, text: accepted ? clean : raw, cleanupApplied: accepted };
-        };
-        const expected = accepted ? clean : "这是繁体中文软件";
-        const result = await manager.processWithOpenWhisprCloud(new Blob(["audio"]));
-        assert.equal(result.text, expected);
+      useSettingsStore.setState({ cleanupProvider: "openrouter", cleanupModel: MODEL });
+      for (const response of [clean, raw, " "]) {
+        reply = () => response;
+        const result = await manager.processWithLocalParakeet(null, STT, { streamedText: raw });
+        assert.equal(result.text, response === clean ? clean : "这是繁体中文软件");
         assert.equal(result.rawText, raw);
-        assert.equal(options.cleanupScript, "simplified");
-        assert.equal(options.language, "auto");
-        assert.equal(await manager.processTranscription(raw, "openai"), expected);
+        assert.equal(requests.length, 1);
+        assert.match(JSON.stringify(requests.pop().body.messages), /Simplified characters/);
       }
-      assert.equal(conversions, 4);
-      window.electronAPI.cloudReason = async () => ({
-        success: true,
-        text: raw,
-        cleanupApplied: true,
-      });
-      assert.equal(
-        (await manager.processWithOpenWhisprCloud(new Blob(["audio"]))).text,
-        "这是繁体中文软件"
-      );
-      window.electronAPI.cloudReason = async () => ({
-        success: true,
-        text: " ",
-        cleanupApplied: true,
-      });
-      assert.equal(
-        (await manager.processWithOpenWhisprCloud(new Blob(["audio"]))).text,
-        "这是繁体中文软件"
-      );
       useSettingsStore.setState({ useCleanupModel: false });
       assert.equal(await manager.processTranscription(raw, "openai"), "这是繁体中文软件");
       useSettingsStore.setState({ useCleanupModel: true });

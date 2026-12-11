@@ -3,7 +3,6 @@ const assert = require("node:assert/strict");
 const { createRendererServer, installBrowserGlobals } = require("../lib/rendererTestHarness");
 
 const UNCONFIGURED = "hooks.audioRecording.cleanupUnconfigured";
-const SIGNED_OUT = "hooks.audioRecording.cleanupSignedOut";
 
 async function loadRealAudioManager(t) {
   const { window } = installBrowserGlobals(t, { window: { dispatchEvent() {} } });
@@ -81,18 +80,21 @@ test("cleanup on with no model warns once it is shown, and again after a fix bre
   setSettings({ useCleanupModel: false });
   assert.equal(await dictate(manager, "cleanup off"), undefined);
 
+  // A legacy hosted preference must lead to an actionable model picker, not sign-in.
   setSettings({ useCleanupModel: true, cleanupMode: "openwhispr", cleanupCloudMode: "openwhispr" });
-  assert.equal((await dictate(manager, "signed out")).messageKey, SIGNED_OUT);
+  const migrated = await dictate(manager, "legacy settings");
+  assert.equal(migrated.messageKey, UNCONFIGURED);
+  assert.equal(migrated.settingsTarget, "llms");
 });
 
 test("cleanup with nothing to run on warns even when the assistant is reachable", async (t) => {
   const { manager, setSettings } = await loadRealAudioManager(t);
-  // The Cloud assistant skips the early "no model" return; cleanup still can't run.
+  // An available voice assistant is not a substitute for the missing cleanup model.
   setSettings({
-    isSignedIn: true,
     useDictationAgent: true,
-    dictationAgentMode: "openwhispr",
-    dictationAgentCloudMode: "openwhispr",
+    dictationAgentMode: "providers",
+    dictationAgentProvider: "openrouter",
+    dictationAgentModel: "deepseek/deepseek-v4.1-flash",
   });
   manager.isReasoningAvailable = async () => false;
   assert.equal((await dictate(manager, "local words")).messageKey, UNCONFIGURED);
@@ -115,17 +117,27 @@ test("a BYOK cleanup model with no API key reports the missing key", async (t) =
   assert.equal(await dictate(manager, "local model words"), undefined);
 });
 
-test("the Cloud batch and streaming paths warn when they skip an unreachable cleanup", async (t) => {
+test("local batch and BYOK streaming keep raw words and report skipped cleanup", async (t) => {
   const { window, manager, setSettings } = await loadRealAudioManager(t);
-  // Signed in for Cloud transcription, with cleanup set to providers and no model.
-  setSettings({ isSignedIn: true, cleanupCloudMode: "openwhispr" });
-  window.electronAPI.cloudTranscribe = async () => ({ success: true, text: "cloud words" });
-  window.electronAPI.cloudStreamingUsage = async () => ({ success: true });
-
-  const batch = await manager.processWithOpenWhisprCloud(new Blob(["synthetic audio"]));
-  assert.equal(batch.text, "cloud words");
+  setSettings({
+    useLocalWhisper: true,
+    transcriptionMode: "local",
+    localTranscriptionProvider: "nvidia",
+  });
+  window.electronAPI.transcribeLocalParakeet = async () => ({ success: true, text: "local words" });
+  const batch = await manager.processWithLocalParakeet(
+    new Blob(["synthetic audio"]),
+    "parakeet-unified-en-0.6b"
+  );
+  assert.equal(batch.text, "local words");
   assert.equal(manager._takePendingResultExtras().cleanupFailure?.messageKey, UNCONFIGURED);
 
+  setSettings({
+    useLocalWhisper: false,
+    transcriptionMode: "providers",
+    cloudTranscriptionMode: "byok",
+    cloudTranscriptionProvider: "deepgram",
+  });
   let streamed;
   Object.assign(manager, {
     streamingFinalText: "streamed words",
@@ -138,7 +150,7 @@ test("the Cloud batch and streaming paths warn when they skip an unreachable cle
       awaitsFinalTranscript: true,
       stop: async () => ({ success: true }),
     }),
-    getStreamingProviderName: () => "openwhispr",
+    getStreamingProviderName: () => "deepgram",
     shouldUseStreaming: () => false,
     onTranscriptionComplete: (value) => {
       streamed = value;

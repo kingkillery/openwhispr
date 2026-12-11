@@ -235,7 +235,9 @@ test("cleanup validates completed provider output using the request's prompt set
     });
     window.electronAPI.processLocalReasoning = async () => ({ success: true, text: RAW });
     await retry(row.id);
-    assert.equal(retrySettings.fourierAccount, "account-a");
+    // Even an opted-in legacy account must not be forwarded to a BYOK retry.
+    assert.equal(settingsModule.getSettings().cloudTranscriptionMode, "byok");
+    assert.equal(retrySettings.fourierAccount, undefined);
     // Toasts are built in the vm's realm; copy them so deepEqual compares values.
     const shown = () => toasts.map((toast) => ({ ...toast }));
     assert.deepEqual(shown(), [{ title: "controlPanel.history.retrySuccess" }]);
