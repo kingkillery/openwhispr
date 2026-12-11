@@ -75,7 +75,7 @@ export default function DictionaryEmptyIllustration({ variant }: DictionaryEmpty
             <span className="italic text-primary/50 line-through dark:text-primary/65">
               open whisper
             </span>
-            <span className="font-medium text-brand-solid">OpenWhispr</span>
+            <span className="font-medium text-brand-solid">Voice Desk</span>
           </span>
           <span
             dir="ltr"

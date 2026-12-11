@@ -1,7 +1,7 @@
 import type { ComponentType } from "react";
-import { Calendar, Key, Link2, Network, SkillStack, Terminal } from "../icons";
+import { Calendar, Key, Network, SkillStack, Terminal } from "../icons";
 
-export type IntegrationsSection = "connectors" | "skills" | "calendars" | "api" | "mcp" | "cli";
+export type IntegrationsSection = "skills" | "calendars" | "api" | "mcp" | "cli";
 
 export const DEFAULT_INTEGRATIONS_SECTION: IntegrationsSection = "calendars";
 
@@ -10,7 +10,7 @@ export const INTEGRATIONS_SECTION_GROUPS: ReadonlyArray<{
   sections: readonly IntegrationsSection[];
 }> = [
   { id: "meetings", sections: ["calendars"] },
-  { id: "assistant", sections: ["connectors", "skills"] },
+  { id: "assistant", sections: ["skills"] },
   { id: "developer", sections: ["api", "mcp", "cli"] },
 ];
 
@@ -18,7 +18,6 @@ export const INTEGRATIONS_SECTION_ICONS: Record<
   IntegrationsSection,
   ComponentType<{ size?: number; className?: string }>
 > = {
-  connectors: Link2,
   skills: SkillStack,
   calendars: Calendar,
   api: Key,
@@ -33,22 +32,15 @@ export interface SectionMetaInput {
   isPaid: boolean;
   /** The organization restricts personal API access, so no plan would unlock it. */
   apiAccessRestricted: boolean;
-  /** Connectors decide their plan and org policy as the Connectors pane does. */
-  connectors: { isPaid: boolean; blockedByOrg: boolean; ready: number };
   connectedCalendars: number;
 }
 
 /** The status shown beside a section in the nav: what's connected, or which plan it needs. */
 export function sectionMeta(
   section: IntegrationsSection,
-  { isPaid, apiAccessRestricted, connectors, connectedCalendars }: SectionMetaInput
+  { isPaid, apiAccessRestricted, connectedCalendars }: SectionMetaInput
 ): SectionMeta | null {
   switch (section) {
-    case "connectors":
-      // Turned off by the organization: no plan would change that, and no login can act.
-      if (connectors.blockedByOrg) return null;
-      if (!connectors.isPaid) return { kind: "badge", badge: "pro" };
-      return connectors.ready > 0 ? { kind: "count", value: connectors.ready } : null;
     case "calendars":
       return connectedCalendars > 0 ? { kind: "count", value: connectedCalendars } : null;
     case "skills":

@@ -118,14 +118,6 @@ function anything() {
   });
 }
 
-// Each call with the binding file as it stood then: a connect must be stopped
-// only once the scope it ran under is gone.
-const connectorCalls = [];
-const connectorManager = {
-  accountChanged: () => connectorCalls.push(["accountChanged", readBinding()?.accountId ?? null]),
-  notifyStatusChanged: async () => connectorCalls.push(["notifyStatusChanged"]),
-};
-
 function readBinding() {
   return require("../../src/helpers/accountScopeBinding").read();
 }
@@ -152,7 +144,6 @@ function buildFakeThis() {
       { controlPanelWindow: null, mainWindow: null },
       { get: (value, property) => (property in value ? value[property] : anything()) }
     ),
-    connectorManager,
     databaseManager,
     _meetingMicStreaming: null,
     _meetingSystemStreaming: null,
@@ -241,7 +232,6 @@ test("a scope claim for an account the bearer doesn't belong to changes nothing"
   assert.deepEqual(await setScope("account-bob", 10), { success: true });
   broadcasts.length = 0;
   databaseScopes.length = 0;
-  connectorCalls.length = 0;
   // Bob's own bearer, already bound to Bob, and a bearer with no session.
   for (const token of ["token-bob", "token-unknown"]) {
     tokenState = { token, generation: 10 };
@@ -254,7 +244,6 @@ test("a scope claim for an account the bearer doesn't belong to changes nothing"
   assert.equal(readBinding().accountId, "account-bob");
   assert.deepEqual(broadcasts, []);
   assert.deepEqual(databaseScopes, []);
-  assert.deepEqual(connectorCalls, []);
 });
 
 test("a scope the auth server doesn't answer for is refused as unverified", async (t) => {
@@ -413,9 +402,7 @@ function trackLocalAccountCleanup(t) {
   const deleted = [];
   t.after(() => {
     delete databaseManager.deleteAccountData;
-    delete connectorManager.disconnectAll;
   });
-  connectorManager.disconnectAll = async () => {};
   databaseManager.deleteAccountData = (id) => {
     deleted.push(id);
     return { deletedNoteIds: [], relocatedNotes: [], deletedTranscriptionIds: [] };
@@ -531,12 +518,15 @@ test("delete-account-data retry succeeds after a transient failure once binding 
   assert.equal(remote.success, true);
   assert.deepEqual(await setScope(null, 119), { success: true });
 
+  // The first local cleanup fails before it deletes anything.
   let failOnce = true;
-  connectorManager.disconnectAll = async () => {
+  const deleteAccountData = databaseManager.deleteAccountData;
+  databaseManager.deleteAccountData = (id) => {
     if (failOnce) {
       failOnce = false;
-      throw new Error("transient revoke failure");
+      throw new Error("transient cleanup failure");
     }
+    return deleteAccountData(id);
   };
 
   const cleanup = handlers.get("delete-account-data");
@@ -553,14 +543,22 @@ test("delete-account-data retry succeeds after a transient failure once binding 
   assert.equal(afterSuccess.code, "ACCOUNT_MISMATCH");
 });
 
-test("delete-account-data preserves AUTH_CONTEXT_CHANGED when session changes during connector cleanup", async (t) => {
+test("delete-account-data preserves AUTH_CONTEXT_CHANGED when session changes during a device erase's calendar revoke", async (t) => {
   const deleted = trackLocalAccountCleanup(t);
-  tokenState = { token: "connector-fence-token", generation: 120 };
+  const originalManager = fakeThis.googleCalendarManager;
+  t.after(() => {
+    fakeThis.googleCalendarManager = originalManager;
+  });
+  tokenState = { token: "revoke-fence-token", generation: 120 };
   assert.deepEqual(await setScope("departing", 120), { success: true });
-  connectorManager.disconnectAll = async () => {
-    tokenState = { token: "replacement-token", generation: 121 };
+  fakeThis.googleCalendarManager = {
+    revokeTokens: async () => {
+      tokenState = { token: "replacement-token", generation: 121 };
+    },
   };
-  const result = await handlers.get("delete-account-data")({}, "departing", 120);
+  const result = await handlers.get("delete-account-data")({}, "departing", 120, {
+    erasingDevice: true,
+  });
   assert.equal(result.success, false);
   assert.equal(result.code, "AUTH_CONTEXT_CHANGED");
   assert.deepEqual(deleted, []);
@@ -602,11 +600,9 @@ for (const change of ["credential replacement", "remote work retirement"]) {
 
 test("account deletion is refused for an account the bearer wasn't verified for", async (t) => {
   t.after(() => {
-    delete connectorManager.disconnectAll;
     delete databaseManager.deleteAccountData;
   });
   const deleted = [];
-  connectorManager.disconnectAll = async () => deleted.push("connectors");
   databaseManager.deleteAccountData = (accountId) => {
     deleted.push(accountId);
     return { deletedNoteIds: [], relocatedNotes: [], deletedTranscriptionIds: [] };
@@ -627,34 +623,17 @@ test("a validated sign-out clears the scope and broadcasts the clearing", async 
   assert.deepEqual(broadcasts, [["active-account-scope-changed", null]]);
 });
 
-test("a scope change stops connects another account started, after the scope moves", async () => {
-  tokenState = { token: "token-c", generation: 5 };
-  connectorCalls.length = 0;
-  await setScope("account-c", 5);
-  await setScope(null, 5);
-  assert.deepEqual(connectorCalls, [
-    ["accountChanged", "account-c"],
-    ["notifyStatusChanged"],
-    ["accountChanged", null],
-    ["notifyStatusChanged"],
-  ]);
-});
-
-test("a sign-out in main stops connects without waiting for the renderer", async () => {
+test("a sign-out in main clears the scope without waiting for the renderer", async () => {
   tokenState = { token: "token-d", generation: 6 };
   await setScope("account-d", 6);
-  connectorCalls.length = 0;
 
-  // A rotated token isn't another account: connects keep running.
+  // A rotated token isn't another account.
   handleAuthTokenChange({ generation: 7, token: "token-e" });
-  assert.deepEqual(connectorCalls, [["notifyStatusChanged"]]);
 
-  connectorCalls.length = 0;
   databaseScopes.length = 0;
   seededScopes.length = 0;
   broadcasts.length = 0;
   handleAuthTokenChange({ generation: 8, token: null });
-  assert.deepEqual(connectorCalls, [["accountChanged", null], ["notifyStatusChanged"]]);
   assert.equal(readBinding(), null);
   assert.deepEqual(databaseScopes, [null]);
   assert.deepEqual(seededScopes, [null]);
@@ -664,8 +643,8 @@ test("a sign-out in main stops connects without waiting for the renderer", async
   ]);
 });
 
-// Spies on what a scope pass does beyond moving the scope: the claims, the flushes and the
-// connector reset. Main's database follows the scope it is given.
+// Spies on what a scope pass does beyond moving the scope: the claims and the flushes.
+// Main's database follows the scope it is given.
 function watchScopeWork(t) {
   const work = [];
   const spied = {
@@ -702,7 +681,6 @@ function watchScopeWork(t) {
   const reset = () => {
     work.length = 0;
     broadcasts.length = 0;
-    connectorCalls.length = 0;
   };
   return { work, reset };
 }
@@ -736,7 +714,6 @@ test("a scope main already applied is taken again without claims, broadcasts or 
   // Windows re-ask when a broadcast lands; a repeat that broadcast would feed itself.
   assert.deepEqual(work, []);
   assert.deepEqual(broadcasts, []);
-  assert.deepEqual(connectorCalls, []);
   assert.deepEqual(await getScope(), { accountId: "repeat-account", authGeneration: 50 });
 
   // A rotated bearer is a new scope for the same account.
@@ -834,7 +811,6 @@ test("a failed private-note claim can retry before the scope becomes a no-op", a
   await setScope("claim-retry-account", 80);
   assert.equal(attempts, 2);
   assert.deepEqual(broadcasts, []);
-  assert.deepEqual(connectorCalls, []);
 });
 
 function watchCalendarScope(t) {
@@ -2197,7 +2173,6 @@ test("account deletion updates deleted and relocated note mirrors when the enter
   };
   t.after(() => {
     Object.assign(fakeThis, originals);
-    delete connectorManager.disconnectAll;
     delete databaseManager.deleteAccountData;
     tokenState = originalTokenState;
   });
@@ -2206,7 +2181,6 @@ test("account deletion updates deleted and relocated note mirrors when the enter
   const relocatedNote = { id: 13, folder_id: null, account_id: "another-account" };
   tokenState = { token: "delete-token", generation: 90 };
   await setScope("deleted-account", 90);
-  connectorManager.disconnectAll = async () => {};
   databaseManager.deleteAccountData = () => ({
     deletedNoteIds: [11, 12],
     deletedFolderIds: [10],
@@ -2323,15 +2297,12 @@ test("device erasure revokes the deleted account's Google logins, by refresh tok
   google.accountChanged = () => {};
   t.after(() => {
     fakeThis.googleCalendarManager = originalManager;
-    delete connectorManager.disconnectAll;
     delete databaseManager.deleteAccountData;
     tokenState = originalTokenState;
   });
   tokenState = { token: "delete-calendar-token", generation: 92 };
   await setScope("deleted-account", 92);
   fakeThis.googleCalendarManager = google;
-  connectorManager.disconnectAll = async ({ erasingDevice }) =>
-    calls.push(erasingDevice ? "revoke shared grants" : "keep shared grants");
   databaseManager.deleteAccountData = () => {
     calls.push("delete");
     return { deletedNoteIds: [], relocatedNotes: [] };
@@ -2340,21 +2311,14 @@ test("device erasure revokes the deleted account's Google logins, by refresh tok
     handlers.get("delete-account-data")({}, "deleted-account", 92, { erasingDevice });
   assert.equal((await remove(false)).success, true);
   assert.equal((await remove(true)).success, true);
-  assert.deepEqual(calls, [
-    "keep shared grants",
-    "delete",
-    "revoke deleted",
-    "revoke no-refresh",
-    "revoke shared grants",
-    "delete",
-  ]);
+  assert.deepEqual(calls, ["delete", "revoke deleted", "revoke no-refresh", "delete"]);
 
   calls.length = 0;
   google.oauth.revokeToken = async () => {
     tokenState = { token: "replacement", generation: 93 };
   };
   assert.equal((await remove(true)).code, "AUTH_CONTEXT_CHANGED");
-  assert.deepEqual(calls, [], "a changed sign-in stops connector and local cleanup");
+  assert.deepEqual(calls, [], "a changed sign-in stops local cleanup");
 });
 
 test("folder ownership evidence is fenced at the queued IPC boundary", async () => {
@@ -3959,7 +3923,6 @@ test("account deletion still clears audio and note mirrors when product-event er
   };
   t.after(() => {
     Object.assign(fakeThis, originals);
-    delete connectorManager.disconnectAll;
     delete databaseManager.deleteAccountData;
     tokenState = originalTokenState;
   });
@@ -3969,7 +3932,6 @@ test("account deletion still clears audio and note mirrors when product-event er
   const credentials = [];
   tokenState = { token: "delete-token", generation: 91 };
   await setScope("deleted-account", 91);
-  connectorManager.disconnectAll = async () => {};
   databaseManager.deleteAccountData = () => ({
     deletedNoteIds: [11, 12],
     relocatedNotes: [],
@@ -4125,14 +4087,12 @@ test("a late product event binding cannot recreate the queue for an erased accou
   const originalApiUrl = process.env.OPENWHISPR_API_URL;
   const originalTokenState = tokenState;
   t.after(() => {
-    delete connectorManager.disconnectAll;
     delete databaseManager.deleteAccountData;
     tokenState = originalTokenState;
     if (originalApiUrl === undefined) delete process.env.OPENWHISPR_API_URL;
     else process.env.OPENWHISPR_API_URL = originalApiUrl;
   });
   process.env.OPENWHISPR_API_URL = "https://api.openwhispr.test";
-  connectorManager.disconnectAll = async () => {};
   databaseManager.deleteAccountData = () => ({ deletedNoteIds: [], relocatedNotes: [] });
   const started = deferred();
   const response = deferred();
@@ -4178,13 +4138,11 @@ test("Reset App Data erases the product event store and interrupted writes", asy
   const collector = fakeThis.productEvents;
   t.after(() => {
     collector.dispose();
-    delete connectorManager.revokeAllStored;
     tokenState = originalTokenState;
     if (originalApiUrl === undefined) delete process.env.OPENWHISPR_API_URL;
     else process.env.OPENWHISPR_API_URL = originalApiUrl;
   });
   process.env.OPENWHISPR_API_URL = "https://api.openwhispr.test";
-  connectorManager.revokeAllStored = async () => {};
   t.mock.method(electronStub.net, "fetch", async () => ({ ok: false, status: 503 }));
   tokenState = { token: "reset-bearer", generation: 94 };
   await setScope("reset-account", 94);
@@ -4233,18 +4191,14 @@ test("a confirmed signed-out scope preserves a newly entered creator link throug
 test("Reset App Data removes guest creator links and interrupted candidate writes", async (t) => {
   const previousEnabled = process.env.OPENWHISPR_AFFILIATE_ENABLED;
   const previousDomain = process.env.OPENWHISPR_AFFILIATE_DOMAIN;
-  const previousRevoke = connectorManager.revokeAllStored;
   const previousTokenState = tokenState;
   process.env.OPENWHISPR_AFFILIATE_ENABLED = "true";
   process.env.OPENWHISPR_AFFILIATE_DOMAIN = "try.openwhispr.com";
-  connectorManager.revokeAllStored = async () => {};
   t.after(() => {
     if (previousEnabled === undefined) delete process.env.OPENWHISPR_AFFILIATE_ENABLED;
     else process.env.OPENWHISPR_AFFILIATE_ENABLED = previousEnabled;
     if (previousDomain === undefined) delete process.env.OPENWHISPR_AFFILIATE_DOMAIN;
     else process.env.OPENWHISPR_AFFILIATE_DOMAIN = previousDomain;
-    if (previousRevoke === undefined) delete connectorManager.revokeAllStored;
-    else connectorManager.revokeAllStored = previousRevoke;
     tokenState = previousTokenState;
   });
   tokenState = { token: null, generation: 9010 };

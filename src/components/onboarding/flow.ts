@@ -1,5 +1,5 @@
-import { SIGN_IN_PROMPTED_AT_KEY } from "../../utils/requestSignIn";
-import { PENDING_GRAPHICS_PACK_KEY, PENDING_LOCAL_MODELS_KEY } from "./pendingLocalModels";
+import { SIGN_IN_PROMPTED_AT_KEY } from "../../utils/requestSignIn.ts";
+import { PENDING_GRAPHICS_PACK_KEY, PENDING_LOCAL_MODELS_KEY } from "./pendingLocalModels.ts";
 import type { PermissionGuideId } from "../../types/permissionGuide";
 
 export const ONBOARDING_SESSION_KEY = "onboardingSessionV2";
@@ -37,8 +37,9 @@ export type OnboardingStepId =
   | "local-assistant"
   | "local-setup";
 
+/** Only "guest" is ever written now; "account" is what older sessions stored. */
 export type OnboardingAuthPath = "account" | "guest" | null;
-export type OnboardingSetupMode = "cloud" | "byok" | "local" | null;
+export type OnboardingSetupMode = "byok" | "local" | null;
 export type OnboardingAuthMode = "sign-in" | "sign-up" | null;
 export type OnboardingByokStepId = "byok-dictation" | "byok-assistant";
 
@@ -118,7 +119,7 @@ const ACCOUNT_ROUTE: OnboardingStepId[] = [
   "notes",
 ];
 
-const SETUP_ROUTES: Record<Exclude<OnboardingSetupMode, null | "cloud">, OnboardingStepId[]> = {
+const SETUP_ROUTES: Record<Exclude<OnboardingSetupMode, null>, OnboardingStepId[]> = {
   byok: ["byok-dictation", "byok-assistant"],
   local: ["local-setup"],
 };
@@ -210,9 +211,10 @@ export function createOnboardingResumeState(): OnboardingResumeState {
 export function createOnboardingSession(): OnboardingSession {
   return {
     version: ONBOARDING_FLOW_VERSION,
-    currentStepId: "auth",
+    // There is no account to sign in to, so the flow opens past the auth step.
+    currentStepId: "permissions",
     history: [],
-    authPath: null,
+    authPath: "guest",
     setupMode: null,
     selfHostedRequested: false,
     screenContextRequested: false,
@@ -237,17 +239,18 @@ export function resetOnboardingProgress(storage: OnboardingStorage): void {
 }
 
 export function getOnboardingRoute(context: OnboardingRouteContext): OnboardingStepId[] {
-  if (context.authPath === null) return ["auth"];
-
   const setupChoice = context.skipSetupChoice ? [] : (["setup-choice"] as OnboardingStepId[]);
 
+  // There is no account to sign in to, so sessions are only ever created and
+  // parsed as guests and their route has no auth step. Anything that is not an
+  // account takes it, so no session can land on a sign-in screen.
   const route =
-    context.authPath === "guest"
+    context.authPath !== "account"
       ? // Guests still need the permission grants and a hotkey they have seen:
         // finalizeOnboarding registers dictationHotkey either way, and skipping
         // these steps shipped users who neither granted the mic nor knew their
         // trigger key.
-        (["auth", "permissions", "dictation-hotkey", "setup-choice"] as OnboardingStepId[])
+        (["permissions", "dictation-hotkey", "setup-choice"] as OnboardingStepId[])
       : [
           ...ACCOUNT_ROUTE,
           ...(context.agentAllowed
@@ -260,11 +263,11 @@ export function getOnboardingRoute(context: OnboardingRouteContext): OnboardingS
     route.splice(route.indexOf("auth") + 1, 0, "required-models");
   }
 
-  if (context.setupMode && context.setupMode !== "cloud") {
+  // An older session's "cloud" names a setup that no longer exists and adds no step.
+  const setupSteps = context.setupMode ? SETUP_ROUTES[context.setupMode] : undefined;
+  if (setupSteps) {
     route.push(
-      ...SETUP_ROUTES[context.setupMode].filter(
-        (stepId) => context.agentAllowed || !stepId.endsWith("assistant")
-      )
+      ...setupSteps.filter((stepId) => context.agentAllowed || !stepId.endsWith("assistant"))
     );
   }
 
@@ -432,16 +435,18 @@ export function parseOnboardingSession(value: string | null): OnboardingSession 
     }
 
     const authPath = parsed.authPath;
-    const setupMode = parsed.setupMode;
+    // Older builds saved "cloud" here; the choice is shown again without it.
+    const storedSetupMode = parsed.setupMode as OnboardingSetupMode | "cloud";
     if (authPath !== null && authPath !== "account" && authPath !== "guest") return null;
     if (
-      setupMode !== null &&
-      setupMode !== "cloud" &&
-      setupMode !== "byok" &&
-      setupMode !== "local"
+      storedSetupMode !== null &&
+      storedSetupMode !== "cloud" &&
+      storedSetupMode !== "byok" &&
+      storedSetupMode !== "local"
     ) {
       return null;
     }
+    const setupMode = storedSetupMode === "cloud" ? null : storedSetupMode;
     if (
       parsed.selfHostedRequested !== undefined &&
       typeof parsed.selfHostedRequested !== "boolean"
@@ -458,8 +463,9 @@ export function parseOnboardingSession(value: string | null): OnboardingSession 
     return {
       version: ONBOARDING_FLOW_VERSION,
       currentStepId: parsed.currentStepId,
-      history: parsed.history.filter(isOnboardingStepId),
-      authPath,
+      // A saved step back to sign-in would only bounce forward again.
+      history: parsed.history.filter(isOnboardingStepId).filter((stepId) => stepId !== "auth"),
+      authPath: "guest",
       setupMode,
       selfHostedRequested: parsed.selfHostedRequested ?? false,
       screenContextRequested: parsed.screenContextRequested ?? false,
@@ -623,7 +629,7 @@ export function shouldSkipOnboardingSetupChoice({
   return (
     isSignedIn &&
     authPath === "account" &&
-    (setupMode === null || setupMode === "cloud") &&
+    setupMode === null &&
     isEnterpriseWorkspaceEntitled(activeWorkspace)
   );
 }

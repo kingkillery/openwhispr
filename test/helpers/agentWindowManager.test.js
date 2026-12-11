@@ -892,82 +892,30 @@ test("on KDE the window stays above each monitor's own panel", async () => {
   }
 });
 
-test("a request takes the Slack window title of the latest press, and keeps it while the window shows", async (t) => {
-  const eng = {
-    appSignature: "Slack com.tinyspeck.slackmacgap",
-    windowTitle: "eng (Channel) - Acme - Slack",
-  };
-  let context = eng;
-  const { manager, win } = await openedManager({
-    windowManager: createWindowManager({
-      selectionManager: { captureTarget: async () => {}, getTargetAppContext: async () => context },
-    }),
-  });
-  t.after(() => manager.dragManager.cleanup());
-  const title = () => manager.slackWindowTitle(fromAgent(win));
-  const startRequest = () => manager.requestStarted(fromAgent(win));
-  const otherWindow = { sender: {}, senderFrame: {} };
-
-  assert.equal(await title(), null, "a press alone starts no request");
-  manager.requestStarted(otherWindow);
-  assert.equal(await title(), null, "only this window starts its requests");
-  startRequest();
-  assert.equal(await title(), eng.windowTitle);
-  assert.equal(await manager.slackWindowTitle(otherWindow), null, "never another window's request");
-
-  // A press that starts no request (answering a card by voice, showing the
-  // running reply) never moves the running request's post.
-  context = { appSignature: "Slack", windowTitle: "random (Channel) - Acme - Slack" };
-  manager.handleHotkey();
-  assert.equal(await title(), eng.windowTitle, "the running request keeps its press");
-  startRequest();
-  assert.equal(await title(), "random (Channel) - Acme - Slack", "the next request takes it");
-
-  manager.hide(fromAgent(win));
-  assert.equal(await title(), null, "gone once the window hides");
-  startRequest();
-  assert.equal(await title(), null, "a request after the hide was pressed over nothing");
-
-  // A wake word reads the window it was spoken over.
-  context = eng;
-  manager.deliverCommand({ text: "post my update to Slack" });
-  startRequest();
-  assert.equal(await title(), eng.windowTitle);
-
-  context = { appSignature: "TextEdit com.apple.TextEdit", windowTitle: "eng" };
-  manager.handleHotkey();
-  startRequest();
-  assert.equal(await title(), null, "a press over another app");
-
-  context = { appSignature: "Slack", windowTitle: "leads (Channel) - Acme - Slack" };
-  manager.handleHotkey();
-  manager._forget();
-  // The tray's Ask assistant makes a new window, which was pressed over nothing.
-  manager.open();
-  manager.requestStarted(fromAgent(manager.window));
-  assert.equal(await manager.slackWindowTitle(fromAgent(manager.window)), null);
-});
-
-test("a Slack window title that can't be read is no title, and nothing is left unhandled", async (t) => {
-  const unhandled = [];
-  const onUnhandled = (reason) => unhandled.push(reason);
-  process.on("unhandledRejection", onUnhandled);
-  t.after(() => process.off("unhandledRejection", onUnhandled));
+// Connectors were removed: nothing posts to the app a press was over, so a
+// press must not read that app's window title either.
+test("a press or a wake word never reads the title of the window it was over", async (t) => {
+  let titleReads = 0;
   const { manager, win } = await openedManager({
     windowManager: createWindowManager({
       selectionManager: {
         captureTarget: async () => {},
-        getTargetAppContext: () => {
-          throw new Error("helper gone");
+        getTargetAppContext: async () => {
+          titleReads += 1;
+          return { appSignature: "Slack", windowTitle: "eng (Channel) - Acme - Slack" };
         },
       },
     }),
   });
   t.after(() => manager.dragManager.cleanup());
-  manager.requestStarted(fromAgent(win));
-  assert.equal(await manager.slackWindowTitle(fromAgent(win)), null);
+  manager.handleHotkey();
+  manager.deliverCommand({ text: "post my update to Slack" });
+  manager.hide(fromAgent(win));
+  manager.handleHotkey();
   await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(unhandled, []);
+  assert.equal(titleReads, 0);
+  assert.equal(manager.requestStarted, undefined);
+  assert.equal(manager.slackWindowTitle, undefined);
 });
 
 test("Windows: second unfocused hotkey while recording preserves the first desktop-action turn and skips re-capture", async (t) => {

@@ -6,7 +6,8 @@ const UpdateHttpExecutor = require("./helpers/updateHttpExecutor");
 const isUpdaterSupported = process.platform !== "linux" || Boolean(process.env.APPIMAGE);
 
 class UpdateManager {
-  constructor({ getPolicy = null } = {}) {
+  constructor({ getPolicy = null, enabled = true } = {}) {
+    this.enabled = enabled;
     this.updateAvailable = false;
     this.updateDownloaded = false;
     this.lastUpdateInfo = null;
@@ -47,7 +48,7 @@ class UpdateManager {
     this.installDeferred = false;
     this.startupCheckTimeout = null;
 
-    this.setupAutoUpdater();
+    if (this.enabled) this.setupAutoUpdater();
   }
 
   setWindowManager(windowManager) {
@@ -205,6 +206,7 @@ class UpdateManager {
   }
 
   async checkForUpdates() {
+    if (!this.enabled) return { updateAvailable: false, message: "No update source is configured for this build." };
     try {
       if (this.getPolicy) await this.refreshPolicy();
       if (!this._policyFailure() && this.requestCleanup) await this.requestCleanup;
@@ -279,6 +281,7 @@ class UpdateManager {
   }
 
   async downloadUpdate() {
+    if (!this.enabled) return { success: false, message: "No update source is configured for this build." };
     let started = false;
     try {
       if (process.env.NODE_ENV === "development") {
@@ -341,6 +344,7 @@ class UpdateManager {
   }
 
   async installUpdate() {
+    if (!this.enabled) return { success: false, message: "No update source is configured for this build." };
     try {
       if (process.env.NODE_ENV === "development") {
         return {

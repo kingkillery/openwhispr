@@ -6,7 +6,6 @@ export const SETTINGS_TARGETS = Object.freeze(
     "llms",
     "speechToText",
     "privacyData",
-    "integrations.connectors",
     "integrations.calendars",
   ])
 );

@@ -4,7 +4,7 @@
       "sectionTitle": "語言",
       "sectionDescription": "分別設定介面語言和轉錄語言",
       "uiLabel": "介面語言",
-      "uiDescription": "選擇 OpenWhispr 介面使用的語言",
+      "uiDescription": "選擇 Voice Desk 介面使用的語言",
       "transcriptionLabel": "轉錄語言",
       "transcriptionDescription": "選擇你說話的語言，以提高轉錄準確度",
       "chineseScriptLabel": "中文書寫（語音輸入）",
@@ -70,12 +70,12 @@
     },
     "openControlPanel": "開啟控制面板",
     "hideControlPanel": "隱藏控制面板",
-    "quit": "結束 OpenWhispr",
-    "tooltip": "OpenWhispr - 語音輸入"
+    "quit": "結束 Voice Desk",
+    "tooltip": "Voice Desk - 語音輸入"
   },
   "menu": {
-    "appLabel": "OpenWhispr",
-    "quit": "結束 OpenWhispr",
+    "appLabel": "Voice Desk",
+    "quit": "結束 Voice Desk",
     "speech": "語音",
     "settings": "設定...",
     "help": "說明",
@@ -94,8 +94,8 @@
       "message": "無法在瀏覽器中開啟連結：\n{{url}}\n\n錯誤：{{error}}"
     },
     "loadFailure": {
-      "title": "OpenWhispr 載入失敗",
-      "message": "OpenWhispr 無法載入介面。",
+      "title": "Voice Desk 載入失敗",
+      "message": "Voice Desk 無法載入介面。",
       "detail": {
         "window": "視窗：{{windowName}}",
         "error": "錯誤 {{errorCode}}：{{errorDescription}}",
@@ -106,17 +106,17 @@
   },
   "startup": {
     "error": {
-      "title": "OpenWhispr 啟動錯誤",
+      "title": "Voice Desk 啟動錯誤",
       "message": "應用程式啟動失敗：\n\n{{error}}\n\n請回報此問題。"
     },
     "globeHotkey": {
       "title": "Globe 快捷鍵無法使用",
-      "message": "OpenWhispr 無法啟用 Globe 鍵快捷鍵。",
+      "message": "Voice Desk 無法啟用 Globe 鍵快捷鍵。",
       "details": {
         "unknown": "啟動 Globe 監聽程式時發生未知錯誤。",
         "fallback": "Globe 鍵快捷鍵將維持停用狀態；現有的鍵盤快捷鍵仍可正常使用。",
         "devHint": "執行 `npm run compile:globe` 並重新建置應用程式以重新產生監聽程式。",
-        "reinstallHint": "請嘗試重新安裝 OpenWhispr，或聯絡客服。"
+        "reinstallHint": "請嘗試重新安裝 Voice Desk，或聯絡客服。"
       }
     }
   },
@@ -134,7 +134,7 @@
       "holdNeedsReleaseKey": "按住說話需要 macOS 能偵測到放開的按鍵：Globe、右側 Option 之類的右側按鍵，或帶修飾鍵的快速鍵。點按可用於任何按鍵。",
       "holdNeedsRegularKey": "要使用按住模式，請在快捷鍵中加入一個一般按鍵，例如 Control+Alt+Space。桌面環境無法偵測僅按住修飾鍵的操作。",
       "holdNeedsGnomePortal": "要使用按住模式，GNOME 需要全域快捷鍵入口（GNOME 48 及更新版本內建）。點按不需要它。",
-      "holdKeyNotRecognized": "要使用按住模式，請選擇其他快捷鍵：OpenWhispr 的按鍵監聽程式無法辨識「{{hotkey}}」中的某個按鍵。點按可以使用此快捷鍵。",
+      "holdKeyNotRecognized": "要使用按住模式，請選擇其他快捷鍵：Voice Desk 的按鍵監聽程式無法辨識「{{hotkey}}」中的某個按鍵。點按可以使用此快捷鍵。",
       "registrationFailed": "無法註冊「{{hotkey}}」。可能已被其他應用程式使用。",
       "windowsKeyListenerMissing": "「{{hotkey}}」需要 Windows 按鍵監聽程式，但此安裝中缺少該元件。請選擇包含一般按鍵的快捷鍵。",
       "updateFailedCheckFormat": "無法將快速鍵更新為「{{hotkey}}」。請檢查格式是否有效。",
@@ -187,8 +187,8 @@
     "close": "關閉"
   },
   "windows": {
-    "pttUnavailable": "OpenWhispr 按鍵監聽程式無法使用。",
-    "listenerBlocked": "Windows 封鎖了 OpenWhispr 按鍵監聽程式，防毒軟體可能會這樣做。在重新啟動 OpenWhispr 之前，聽寫將以點按模式使用 \"{{hotkey}}\"，按住模式和僅含修飾鍵的快捷鍵皆已停用。"
+    "pttUnavailable": "Voice Desk 按鍵監聽程式無法使用。",
+    "listenerBlocked": "Windows 封鎖了 Voice Desk 按鍵監聽程式，防毒軟體可能會這樣做。在重新啟動 Voice Desk 之前，聽寫將以點按模式使用 \"{{hotkey}}\"，按住模式和僅含修飾鍵的快捷鍵皆已停用。"
   },
   "common": {
     "continue": "繼續",
@@ -246,13 +246,13 @@
     "managedDeviceAndWorkspace": "受管理的裝置與工作區",
     "deviceLocalOnly": "此裝置僅使用本機處理。雲端功能無法使用，先前登入過的帳戶亦然。",
     "deviceSignInRequired": "你的組織要求在此裝置上登入。",
-    "devicePolicyInvalid": "無法讀取裝置原則，或原則無效。請聯絡管理員。原則修正前，無法使用 OpenWhispr。",
+    "devicePolicyInvalid": "無法讀取裝置原則，或原則無效。請聯絡管理員。原則修正前，無法使用 Voice Desk。",
     "deviceWorkspaceUnavailable": "此裝置要求本機處理，但已儲存帳戶的工作區原則無法使用。請登出以不使用該帳戶繼續，或聯絡管理員。"
   },
   "onboarding": {
     "rehaul": {
       "permissions": {
-        "title": "3 分鐘完成 OpenWhispr 設定",
+        "title": "3 分鐘完成 Voice Desk 設定",
         "microphoneDescription": "僅在錄音時收音。",
         "accessibilityDescription": "把文字貼到任何 App。",
         "systemAudioTitle": "系統音訊",
@@ -265,7 +265,7 @@
         "title": "你會說哪些語言？",
         "titleLineOne": "你會說",
         "titleLineTwo": "哪些語言？",
-        "description": "選擇所有適用的語言。這有助於 OpenWhispr 更準確地辨識語言切換。"
+        "description": "選擇所有適用的語言。這有助於 Voice Desk 更準確地辨識語言切換。"
       },
       "dictationHotkey": {
         "title": "選擇你的聽寫快速鍵",
@@ -275,10 +275,10 @@
         "activation": "點按還是按住？"
       },
       "assistantHotkey": {
-        "title": "設定 OpenWhispr Assistant",
+        "title": "設定 Voice Desk Assistant",
         "titleLineOne": "設定",
-        "titleLineTwo": "OpenWhispr Assistant",
-        "description": "說出你的請求，OpenWhispr Assistant 會為你寫好結果。"
+        "titleLineTwo": "Voice Desk Assistant",
+        "description": "說出你的請求，Voice Desk Assistant 會為你寫好結果。"
       },
       "hotkey": {
         "capture": "請按下你想使用的按鍵",
@@ -290,15 +290,15 @@
         "title": "試試第一次聽寫",
         "titleLineOne": "試試你的",
         "titleLineTwo": "第一次語音輸入",
-        "description": "按 {{hotkey}} 開始說話，OpenWhispr 會把你的語音轉成文字。",
-        "founder": "你好，我是創辦人 Gabe。感謝你試用 OpenWhispr！",
-        "prompt": "點一下下面的輸入框，按下快速鍵，然後告訴我：你希望 OpenWhispr 為你做些什麼？",
-        "placeholder": "點一下這裡，然後按下快速鍵。OpenWhispr 可以在任何文字框中輸入。"
+        "description": "按 {{hotkey}} 開始說話，Voice Desk 會把你的語音轉成文字。",
+        "founder": "你好，我是創辦人 Gabe。感謝你試用 Voice Desk！",
+        "prompt": "點一下下面的輸入框，按下快速鍵，然後告訴我：你希望 Voice Desk 為你做些什麼？",
+        "placeholder": "點一下這裡，然後按下快速鍵。Voice Desk 可以在任何文字框中輸入。"
       },
       "assistantDemo": {
-        "title": "認識 OpenWhispr Assistant",
+        "title": "認識 Voice Desk Assistant",
         "titleLineOne": "來認識",
-        "titleLineTwo": "OpenWhispr Assistant",
+        "titleLineTwo": "Voice Desk Assistant",
         "email": {
           "subject": "下週喝杯咖啡？",
           "senderName": "Maria Alvarez",
@@ -332,13 +332,13 @@
         "typing": "正在輸入…"
       },
       "notes": {
-        "title": "用 OpenWhispr Notes 錄製會議，無需機器人加入",
+        "title": "用 Voice Desk Notes 錄製會議，無需機器人加入",
         "titleLineOne": "不需機器人也能錄製會議",
-        "titleLineTwoPrefix": "使用 OpenWhispr",
+        "titleLineTwoPrefix": "使用 Voice Desk",
         "titleLineTwoBrand": "Notes",
-        "description": "OpenWhispr 把你的對話變成清楚的筆記。不會有會議機器人加入你的通話。",
+        "description": "Voice Desk 把你的對話變成清楚的筆記。不會有會議機器人加入你的通話。",
         "hero": {
-          "description": "錄製你的會議，讓 OpenWhispr 把對話整理成清楚有條理的筆記。",
+          "description": "錄製你的會議，讓 Voice Desk 把對話整理成清楚有條理的筆記。",
           "chat": "與會議筆記對話",
           "transcript": "檢視完整逐字稿",
           "speakers": "看看誰說了什麼"
@@ -354,9 +354,9 @@
         }
       },
       "setupChoice": {
-        "title": "選擇你的 OpenWhispr 設定",
+        "title": "選擇你的 Voice Desk 設定",
         "titleLineOne": "選擇你的",
-        "titleLineTwo": "OpenWhispr 設定",
+        "titleLineTwo": "Voice Desk 設定",
         "description": "選擇最符合你工作方式的方案。",
         "unavailable": {
           "title": "沒有可用的設定選項",
@@ -552,14 +552,14 @@
       "accessibilityTitle": "輔助使用",
       "accessibilityDescription": "將完成的文字直接輸入到你正在使用的應用程式 — 文件、郵件、聊天。",
       "testAndGrant": "測試並授權",
-      "requiredForApp": "OpenWhispr 運作所需",
+      "requiredForApp": "Voice Desk 運作所需",
       "microphoneRequired": "需要麥克風存取權限",
       "openSystemSettings": "打開系統設定",
       "systemAudioTitle": "系統音訊",
       "systemAudioDescription": "讓會議錄音機聽到通話另一方的聲音 — 會議、講座、Podcast。你可以稍後在「設定」中開啟。",
       "optional": "可選",
       "recommended": "建議",
-      "accessibilityTroubleshooting": "在系統設定 → 輔助使用中，將 OpenWhispr 的開關關閉再重新開啟。如果清單中根本沒有 OpenWhispr，請點按 + 並從「應用程式」資料夾加入。還是不行？請寄信至 support@openwhispr.com。"
+      "accessibilityTroubleshooting": "在系統設定 → 輔助使用中，將 Voice Desk 的開關關閉再重新開啟。如果清單中根本沒有 Voice Desk，請點按 + 並從「應用程式」資料夾加入。還是不行？請寄信至 support@openwhispr.com。"
     },
     "transcription": {
       "title": "轉錄設定",
@@ -585,12 +585,12 @@
       "continue": "仍然繼續"
     },
     "useCase": {
-      "title": "你會如何使用 OpenWhispr？",
+      "title": "你會如何使用 Voice Desk？",
       "titleLineOne": "你會如何使用",
-      "titleLineTwo": "OpenWhispr？",
+      "titleLineTwo": "Voice Desk？",
       "description": "選擇所有適用項目，我們會據此為你量身設定。",
       "noteLabel": "還有什麼想告訴我們的嗎？",
-      "notePlaceholder": "告訴我們你打算如何使用 OpenWhispr（選填）",
+      "notePlaceholder": "告訴我們你打算如何使用 Voice Desk（選填）",
       "proceedToSetup": "繼續設定",
       "options": {
         "dictation": {
@@ -623,7 +623,7 @@
     "meeting": {
       "title": "會議筆記",
       "description": "擷取並總結你的會議",
-      "autoDetect": "OpenWhispr 會自動偵測你是否正在開會，並提議開始記錄 — 未經你確認不會錄製任何內容。",
+      "autoDetect": "Voice Desk 會自動偵測你是否正在開會，並提議開始記錄 — 未經你確認不會錄製任何內容。",
       "hotkeyLabel": "會議快捷鍵",
       "hotkeyHint": "選填 — 在任何會議中按下即可立即開始記錄。"
     },
@@ -665,15 +665,15 @@
       "return": "返回初始設定",
       "missingApp": "或透過 + 選取 App",
       "failed": "無法檢查存取權限。",
-      "microphone": "在「麥克風」中開啟 OpenWhispr。",
-      "accessibility": "將 OpenWhispr 拖入「輔助使用」，然後開啟開關。",
-      "selectApp": "在「隱私權與安全性」中打開「System & App Protection Override」，然後選擇 OpenWhispr。",
-      "systemAudio": "在「僅系統音訊錄製」中開啟 OpenWhispr。",
-      "screenContext": "將 OpenWhispr 拖入「螢幕與系統音訊錄製」，然後開啟開關。",
+      "microphone": "在「麥克風」中開啟 Voice Desk。",
+      "accessibility": "將 Voice Desk 拖入「輔助使用」，然後開啟開關。",
+      "selectApp": "在「隱私權與安全性」中打開「System & App Protection Override」，然後選擇 Voice Desk。",
+      "systemAudio": "在「僅系統音訊錄製」中開啟 Voice Desk。",
+      "screenContext": "將 Voice Desk 拖入「螢幕與系統音訊錄製」，然後開啟開關。",
       "settings": "開啟設定",
       "check": "重新檢查",
       "restart": "重新啟動",
-      "restartRequired": "重新啟動 OpenWhispr 以套用螢幕存取權限。"
+      "restartRequired": "重新啟動 Voice Desk 以套用螢幕存取權限。"
     }
   },
   "streaming": {
@@ -692,14 +692,14 @@
   "controlPanel": {
     "updateRequiredByOrg": {
       "title": "需要更新",
-      "description": "您的組織要求使用 OpenWhispr {{version}} 或更新版本。請更新應用程式。",
-      "contactIT": "你的組織要求使用 OpenWhispr {{version}} 或更新版本。請聯絡 IT 部門安裝經核准的版本。"
+      "description": "您的組織要求使用 Voice Desk {{version}} 或更新版本。請更新應用程式。",
+      "contactIT": "你的組織要求使用 Voice Desk {{version}} 或更新版本。請聯絡 IT 部門安裝經核准的版本。"
     },
     "update": {
       "readyTitle": "更新已準備就緒",
       "readyDescription": "點擊「安裝更新」以重新啟動並套用最新版本。",
       "installTitle": "安裝更新",
-      "installDescription": "OpenWhispr 將重新啟動以套用更新。進行中的工作會自動儲存。",
+      "installDescription": "Voice Desk 將重新啟動以套用更新。進行中的工作會自動儲存。",
       "couldNotInstallTitle": "無法安裝更新",
       "couldNotInstallDescription": "發生錯誤，請再試一次。",
       "couldNotDownloadTitle": "無法下載更新",
@@ -714,7 +714,7 @@
     },
     "accessibilityMissing": {
       "title": "需要輔助使用權限",
-      "description": "我們偵測到 OpenWhispr 需要輔助使用權限才能正常運作。請在下方啟用。"
+      "description": "我們偵測到 Voice Desk 需要輔助使用權限才能正常運作。請在下方啟用。"
     },
     "billing": {
       "pastDueTitle": "我們無法處理你的付款",
@@ -922,7 +922,7 @@
           "modelNotFound": "AWS Bedrock 在區域 {{region}} 中找不到所選模型。請檢查模型 ID，以及該模型是否在此區域提供。",
           "configurationRejected": "AWS Bedrock 拒絕了區域 {{region}} 的模型設定。請檢查模型 ID、推論設定檔和區域。",
           "notConfigured": "AWS Bedrock 設定不正確。請檢查區域和 AWS 憑證。",
-          "serviceUnavailable": "由於需求過高，AWS Bedrock 暫時無法使用。這是 AWS 服務問題，並非 OpenWhispr 中斷。請幾分鐘後再試。",
+          "serviceUnavailable": "由於需求過高，AWS Bedrock 暫時無法使用。這是 AWS 服務問題，並非 Voice Desk 中斷。請幾分鐘後再試。",
           "throttled": "由於收到太多請求，AWS Bedrock 正在暫時限制請求。請稍候再試。如果問題持續，請讓 AWS 管理員檢查 Bedrock 使用量和配額。",
           "timeout": "AWS Bedrock 未及時回應。請重試。如果問題持續，請檢查網際網路連線和 AWS Bedrock 服務狀態。",
           "network": "無法連線到 AWS Bedrock。請檢查網際網路連線並重試。",
@@ -1019,7 +1019,7 @@
       "translit": "轉寫為拉丁字母"
     },
     "elevenlabs": {
-      "keytermsNote": "OpenWhispr 會將詞典中符合條件的詞條傳送給 ElevenLabs。包含這些詞條時，ElevenLabs 會加收 20% 的費用。"
+      "keytermsNote": "Voice Desk 會將詞典中符合條件的詞條傳送給 ElevenLabs。包含這些詞條時，ElevenLabs 會加收 20% 的費用。"
     },
     "zoom": {
       "premiumNote": "English Pro 需要 Zoom Scribe 進階模型權限。"
@@ -1098,7 +1098,7 @@
         "managedRouteInvalid": "由於設定不符，託管轉錄無法啟動。請重試或聯絡管理員。",
         "managedAuthRejected": "您組織的託管轉錄憑證遭拒。請聯絡管理員。",
         "managedRequestRejected": "您組織的轉錄服務拒絕了此音訊（HTTP {{status}}）。請重試或聯絡管理員。",
-        "managedResponseMalformed": "您組織的轉錄服務傳回了 OpenWhispr 無法讀取的回應。請重試或聯絡管理員。",
+        "managedResponseMalformed": "您組織的轉錄服務傳回了 Voice Desk 無法讀取的回應。請重試或聯絡管理員。",
         "managedChunkTooLarge": "無法將此音訊分割得夠小以供您組織的轉錄服務使用。請聯絡管理員。",
         "streamingOnlyProvider": "此服務商僅支援即時轉錄。請為檔案上傳與重試選擇其他服務商。",
         "providerKeyMissing": "尚未為您的轉錄服務商設定 API 金鑰。請在「設定 → 語音轉文字」中新增。",
@@ -1131,22 +1131,22 @@
         "notAppliedTitle": "未套用選取文字編輯",
         "changed": "處理期間，選取的文字或目標應用程式已變更。未取代任何內容。",
         "expired": "選取文字編輯已逾時。請重新選取文字後再試。",
-        "pasteFailed": "OpenWhispr 已產生編輯結果，但無法取代選取的文字。",
-        "modifiersHeld": "OpenWhispr 已產生編輯結果，但修飾鍵（如 Ctrl 或 Shift）仍處於按住狀態，因此未套用。編輯結果已複製到剪貼簿。",
-        "modifiersHeldClipboardFailed": "OpenWhispr 已產生編輯結果，但修飾鍵（如 Ctrl 或 Shift）仍處於按住狀態，因此未套用，也無法複製到剪貼簿。",
-        "unavailable": "OpenWhispr 無法安全讀取選取的文字。請檢查輔助使用或輸入自動化權限。",
+        "pasteFailed": "Voice Desk 已產生編輯結果，但無法取代選取的文字。",
+        "modifiersHeld": "Voice Desk 已產生編輯結果，但修飾鍵（如 Ctrl 或 Shift）仍處於按住狀態，因此未套用。編輯結果已複製到剪貼簿。",
+        "modifiersHeldClipboardFailed": "Voice Desk 已產生編輯結果，但修飾鍵（如 Ctrl 或 Shift）仍處於按住狀態，因此未套用，也無法複製到剪貼簿。",
+        "unavailable": "Voice Desk 無法安全讀取選取的文字。請檢查輔助使用或輸入自動化權限。",
         "tooLarge": "選取內容過長。請選取不超過 6,000 個字元。",
         "reasoningFailed": "AI 無法完成選取文字編輯。原始文字未被變更。",
         "invalidResponse": "AI 傳回的編輯回應格式無效。未取代任何內容。請選取文字後重試。",
         "emptyResponse": "AI 傳回了空白的編輯結果。未取代任何內容。請嘗試更具體的指示。",
         "truncatedResponse": "AI 在完成編輯之前停止了。未取代任何內容。請嘗試選取較少的文字。",
-        "wlCopyMissing": "OpenWhispr 已產生編輯，但在此桌面上，Wayland 應用程式只能透過 wl-copy 讀取貼上的文字。請安裝 wl-clipboard 以套用編輯。",
-        "wlCopyFailed": "OpenWhispr 已產生編輯，但 wl-copy 無法為 Wayland 應用程式複製它，因此未套用。"
+        "wlCopyMissing": "Voice Desk 已產生編輯，但在此桌面上，Wayland 應用程式只能透過 wl-copy 讀取貼上的文字。請安裝 wl-clipboard 以套用編輯。",
+        "wlCopyFailed": "Voice Desk 已產生編輯，但 wl-copy 無法為 Wayland 應用程式複製它，因此未套用。"
       },
       "pastePermission": {
         "title": "允許自動貼上",
-        "description": "請在系統設定 → 隱私權與安全性 → 輔助使用中啟用 OpenWhispr。",
-        "settingsFailed": "無法開啟設定。請開啟系統設定 → 隱私權與安全性 → 輔助使用，並啟用 OpenWhispr。",
+        "description": "請在系統設定 → 隱私權與安全性 → 輔助使用中啟用 Voice Desk。",
+        "settingsFailed": "無法開啟設定。請開啟系統設定 → 隱私權與安全性 → 輔助使用，並啟用 Voice Desk。",
         "manualPaste": "點擊下方按鈕複製文字，然後按 {{shortcut}} 貼上。",
         "openSettings": "開啟設定",
         "copyToClipboard": "複製到剪貼板",
@@ -1158,7 +1158,7 @@
       "pasteFailed": {
         "title": "無法自動貼上"
       },
-      "interruptedRecordingRecovered": "OpenWhispr 在本次語音輸入完成前關閉，已復原此錄音。",
+      "interruptedRecordingRecovered": "Voice Desk 在本次語音輸入完成前關閉，已復原此錄音。",
       "waylandClipboard": {
         "title": "轉錄內容未貼上",
         "wlCopyMissing": "在此桌面上，Wayland 應用程式只能透過 wl-copy 讀取貼上的文字。請安裝 wl-clipboard 以貼上聽寫內容。",
@@ -1236,7 +1236,7 @@
       "micErrors": {
         "accessFailed": "麥克風存取失敗。請再試一次。",
         "noMicrophones": "未偵測到麥克風。請在 {{settingsPath}} 中連接或選擇麥克風。",
-        "permissionDenied": "權限被拒絕。請開啟 {{privacyPath}} 並允許 OpenWhispr。",
+        "permissionDenied": "權限被拒絕。請開啟 {{privacyPath}} 並允許 Voice Desk。",
         "couldNotStart": "無法啟動所選的麥克風。請在 {{settingsPath}} 中選擇輸入裝置後重新測試。",
         "noActiveInput": "找不到有效的音訊輸入。請在 {{settingsPath}} 中選擇麥克風。",
         "unknown": "麥克風存取失敗：{{error}}。請選擇其他輸入裝置後再試。",
@@ -1265,8 +1265,8 @@
         "accessibilityNeeded": "請在系統設定中授予輔助使用權限，以啟用自動貼上功能。",
         "windowsReady": "Windows 不需要特殊權限即可自動貼上。一切就緒！",
         "linuxReadyWithMethod": "已使用 {{method}} 啟用自動貼上。一切就緒！",
-        "waylandClipboardMode": "此 Wayland 工作階段不支援自動貼上。OpenWhispr 會將文字複製到剪貼簿，你可以使用 Ctrl+V 貼上。",
-        "optionalPasteTool": "如需自動貼上，請安裝 {{tool}}：\n\n{{installCmd}}{{waylandNote}}\n\n沒有安裝也可以使用 OpenWhispr，文字會複製到剪貼簿，你可以使用 Ctrl+V 貼上。"
+        "waylandClipboardMode": "此 Wayland 工作階段不支援自動貼上。Voice Desk 會將文字複製到剪貼簿，你可以使用 Ctrl+V 貼上。",
+        "optionalPasteTool": "如需自動貼上，請安裝 {{tool}}：\n\n{{installCmd}}{{waylandNote}}\n\n沒有安裝也可以使用 Voice Desk，文字會複製到剪貼簿，你可以使用 Ctrl+V 貼上。"
       },
       "alerts": {
         "accessibilityNeeded": "需要輔助使用權限！請在系統設定中授權。"
@@ -1279,7 +1279,7 @@
         "defaultPasteTool": "xdotool",
         "xdotoolXwayland": "xdotool（XWayland 應用程式）"
       },
-      "accessibilityTestText": "OpenWhispr 輔助使用測試",
+      "accessibilityTestText": "Voice Desk 輔助使用測試",
       "warning": {
         "messages": {
           "macos": "請檢查聲音設定以選擇輸入裝置",
@@ -1357,7 +1357,7 @@
       "emailRequired": "輸入您的工作電子郵件以使用 SSO。",
       "failed": "單一登入失敗，請再試一次。",
       "companySignInTitle": "使用公司登入",
-      "requiredDescription": "{{domain}} 要求透過 SSO 登入 OpenWhispr。",
+      "requiredDescription": "{{domain}} 要求透過 SSO 登入 Voice Desk。",
       "availableDescription": "您的 {{domain}} 帳戶已可使用公司 SSO。",
       "useEmailInstead": "改用電子郵件和密碼"
     },
@@ -1369,9 +1369,9 @@
       "protocolUnavailable": "無法透過瀏覽器登入 — 請在系統的「預設應用程式」設定中重新註冊 openwhispr:// 協定。"
     },
     "welcomeSubtitle": "你的聲音，由你掌控。",
-    "welcomeTitle": "歡迎使用 OpenWhispr",
+    "welcomeTitle": "歡迎使用 Voice Desk",
     "sessionExpired": "工作階段已過期，請重新登入。",
-    "unconfirmedSession": "無法確認你的登入狀態，因此未做任何變更。請在 OpenWhispr 能連線到伺服器後重試。"
+    "unconfirmedSession": "無法確認你的登入狀態，因此未做任何變更。請在 Voice Desk 能連線到伺服器後重試。"
   },
   "cleanupPrompt": "文字整理",
   "developerSection": {
@@ -1593,15 +1593,15 @@
     "recheckChecking": "檢查中...",
     "title": "自動貼上",
     "usingMethodPrefix": "使用",
-    "waylandClipboardDescription": "此 Wayland 工作階段不支援自動貼上。OpenWhispr 會將文字複製到剪貼簿，你可以使用 Ctrl+V 手動貼上。",
+    "waylandClipboardDescription": "此 Wayland 工作階段不支援自動貼上。Voice Desk 會將文字複製到剪貼簿，你可以使用 Ctrl+V 手動貼上。",
     "waylandClipboardTitle": "Wayland 剪貼簿模式",
     "windowsReady": "Windows 內建支援自動貼上。不需要額外設定！",
-    "withoutToolPrefix": "若未安裝此工具，OpenWhispr 會將文字複製到剪貼簿。你可以使用 Ctrl+V 手動貼上。",
+    "withoutToolPrefix": "若未安裝此工具，Voice Desk 會將文字複製到剪貼簿。你可以使用 Ctrl+V 手動貼上。",
     "wtypeCosmicTerminalsDescription": "在 COSMIC 上，Warp 等終端機只能透過 wtype 接收貼上的文字。其他應用程式不需要 wtype 即可貼上。",
     "wtypeFallbackDescription": "wtype 是此 wlroots 合成器上的首選自動貼上方式。有備用方案可用，但可能較不可靠。",
     "xwaylandAppsOnly": "自動貼上僅適用於 XWayland 應用程式",
     "wlClipboardTitle": "安裝 wl-clipboard 以貼上到 Wayland 應用程式",
-    "wlClipboardDescription": "在此桌面上，Wayland 應用程式只能透過 wl-copy 讀取 OpenWhispr 複製的文字。若要將聽寫內容貼上到這些應用程式，請安裝 wl-clipboard："
+    "wlClipboardDescription": "在此桌面上，Wayland 應用程式只能透過 wl-copy 讀取 Voice Desk 複製的文字。若要將聽寫內容貼上到這些應用程式，請安裝 wl-clipboard："
   },
   "promptStudio": {
     "common": {
@@ -1762,7 +1762,7 @@
       "offline": "離線",
       "offlineAccount": {
         "title": "顯示上次登入時的資訊",
-        "description": "在 OpenWhispr 能連線到伺服器之前，同步和帳戶變更將暫停。"
+        "description": "在 Voice Desk 能連線到伺服器之前，同步和帳戶變更將暫停。"
       },
       "planLabels": {
         "free": "免費",
@@ -1840,7 +1840,7 @@
         "button": "刪除我的帳戶",
         "deleting": "正在刪除...",
         "title": "刪除您的帳戶？",
-        "description": "這將永久刪除您的 OpenWhispr 帳戶和個人資料。工作區擁有的內容及其他本地使用者的資料會保留在此裝置上。",
+        "description": "這將永久刪除您的 Voice Desk 帳戶和個人資料。工作區擁有的內容及其他本地使用者的資料會保留在此裝置上。",
         "confirmText": "刪除帳戶",
         "eraseDeviceLabel": "同時清除此裝置上的所有資料",
         "eraseDeviceDescription": "刪除所有本地使用者的筆記和工作區快取、已下載模型、設定、行事曆連線、憑證和錄音。",
@@ -1892,13 +1892,13 @@
       "description": "整理轉錄文字、處理指令、修正錯誤，同時保留你的語調。",
       "assemblyAiCleanup": {
         "pickerOn": "AssemblyAI Dictation 已包含標準文字整理。",
-        "pickerOff": "文字整理已關閉。OpenWhispr 會貼上你的原話。",
+        "pickerOff": "文字整理已關閉。Voice Desk 會貼上你的原話。",
         "description": "AssemblyAI 會同時傳回潤飾後的文字和原話。開啟文字整理會貼上潤飾後的文字，關閉則貼上原話。",
         "standard": "標準聽寫整理",
         "included": "已包含在聽寫模型中，無需另外設定整理模型。",
         "advanced": "進階整理",
         "summary": "為自訂提示詞和語氣與風格儲存的服務供應商",
-        "advancedHelp": "AssemblyAI 負責標準聽寫整理。請選擇 OpenWhispr 在套用自訂提示詞或語氣與風格時使用的服務供應商。",
+        "advancedHelp": "AssemblyAI 負責標準聽寫整理。請選擇 Voice Desk 在套用自訂提示詞或語氣與風格時使用的服務供應商。",
         "saved": "已儲存",
         "modelNeeded": "需要本機整理模型",
         "modelHelp": "請選擇並下載本機整理模型，以套用所選語氣或自訂提示詞。標準整理由 AssemblyAI 提供。"
@@ -1922,7 +1922,7 @@
       "title": "AI 文字增強",
       "toasts": {
         "switchedCloud": {
-          "description": "文字增強將使用 OpenWhispr 雲端服務。",
+          "description": "文字增強將使用 Voice Desk 雲端服務。",
           "title": "已切換至 OpenWhispr Cloud"
         },
         "switchedCustom": {
@@ -2018,7 +2018,7 @@
       "appearance": {
         "auto": "自動",
         "dark": "深色",
-        "description": "控制 OpenWhispr 的外觀",
+        "description": "控制 Voice Desk 的外觀",
         "light": "淺色",
         "theme": "主題",
         "themeDescription": "選擇淺色、深色或跟隨系統",
@@ -2049,8 +2049,8 @@
         "linuxPttSetupDescription": "您的使用者需要存取鍵盤輸入裝置的權限。",
         "linuxPttSetupNote": "執行指令後，請登出你的 Linux 使用者帳號，然後重新登入。",
         "hyprlandConfigWriteWarningTitle": "Hyprland 按鍵綁定不會保留",
-        "hyprlandConfigWriteWarningDescription": "OpenWhispr 無法寫入 {{path}}，因此重新載入 Hyprland 設定後按鍵綁定不會保留。請確認該檔案存在且可寫入。",
-        "hyprlandUnbindDescription": "在 Hyprland 上，OpenWhispr 會佔用所選快捷鍵。當 OpenWhispr 註冊該快捷鍵時，任何使用相同按鍵組合的既有 Hyprland 綁定都會被解除。"
+        "hyprlandConfigWriteWarningDescription": "Voice Desk 無法寫入 {{path}}，因此重新載入 Hyprland 設定後按鍵綁定不會保留。請確認該檔案存在且可寫入。",
+        "hyprlandUnbindDescription": "在 Hyprland 上，Voice Desk 會佔用所選快捷鍵。當 Voice Desk 註冊該快捷鍵時，任何使用相同按鍵組合的既有 Hyprland 綁定都會被解除。"
       },
       "meetingHotkey": {
         "title": "會議模式快捷鍵",
@@ -2076,7 +2076,7 @@
       },
       "notifications": {
         "title": "通知",
-        "description": "設定 OpenWhispr 可以顯示哪些通知",
+        "description": "設定 Voice Desk 可以顯示哪些通知",
         "disableAll": "停用所有通知",
         "disableAllDescription": "靜音除錯誤訊息外的所有內容",
         "meetingDetection": "會議偵測",
@@ -2096,14 +2096,14 @@
       },
       "startup": {
         "launchAtLogin": "登入時啟動",
-        "launchAtLoginDescription": "登入時在背景啟動 OpenWhispr",
+        "launchAtLoginDescription": "登入時在背景啟動 Voice Desk",
         "title": "啟動",
-        "description": "控制 OpenWhispr 啟動時的行為",
+        "description": "控制 Voice Desk 啟動時的行為",
         "startMinimized": "啟動時最小化",
         "startMinimizedDescription": "啟動時不顯示控制面板視窗",
         "needsApproval": {
           "title": "需要在系統設定中允許",
-          "description": "macOS 已將 OpenWhispr 註冊為登入項目，但仍在等待你在「登入項目」中允許它。",
+          "description": "macOS 已將 Voice Desk 註冊為登入項目，但仍在等待你在「登入項目」中允許它。",
           "action": "開啟登入項目"
         }
       },
@@ -2155,7 +2155,7 @@
           "group": {
             "step1Title": "將你的使用者新增至 input 群組",
             "step2Title": "登出並重新登入",
-            "step2Desc": "群組變更僅在新工作階段後生效。從桌面登出，重新登入，然後重新開啟 OpenWhispr。"
+            "step2Desc": "群組變更僅在新工作階段後生效。從桌面登出，重新登入，然後重新開啟 Voice Desk。"
           },
           "service": {
             "step1Title": "建立服務目錄",
@@ -2179,7 +2179,7 @@
           "manualTitle": "將以下內容加入你的設定",
           "manualDesc": "自行設定後重新建置。",
           "flakeTitle": "透過我們的 flake 安裝？",
-          "flakeDesc": "若你從 flake 安裝 OpenWhispr，programs.openwhispr.enable 會自動啟用 ydotool、uinput 模組及所需的群組成員資格。",
+          "flakeDesc": "若你從 flake 安裝 Voice Desk，programs.openwhispr.enable 會自動啟用 ydotool、uinput 模組及所需的群組成員資格。",
           "rebuildNote": "執行 sudo nixos-rebuild switch，然後登出並重新登入，使群組變更與 /dev/uinput 規則生效。將 <you> 替換為你的使用者名稱。"
         },
         "wlCopyDesc": "此桌面上 Wayland 應用程式讀取貼上文字所用的剪貼簿工具"
@@ -2215,7 +2215,7 @@
           },
           "installUpdate": {
             "confirmText": "安裝並重新啟動",
-            "description": "OpenWhispr 將重新啟動以套用更新。",
+            "description": "Voice Desk 將重新啟動以套用更新。",
             "title": "安裝更新"
           },
           "noUpdates": {
@@ -2254,13 +2254,13 @@
     "permissions": {
       "accessibilityDescription": "轉錄後自動貼上文字所需的權限",
       "accessibilityTitle": "輔助使用",
-      "description": "測試和管理 OpenWhispr 正常運作所需的系統權限",
+      "description": "測試和管理 Voice Desk 正常運作所需的系統權限",
       "microphoneDescription": "錄製您的聲音用於聽寫和轉錄",
       "microphoneTitle": "麥克風",
       "resetAccessibility": {
-        "description": "這將從輔助使用權限中移除 OpenWhispr。你需要在「系統設定 > 隱私權與安全性 > 輔助使用」中重新授權。",
+        "description": "這將從輔助使用權限中移除 Voice Desk。你需要在「系統設定 > 隱私權與安全性 > 輔助使用」中重新授權。",
         "label": "重設輔助使用權限",
-        "rowDescription": "重新安裝或重新建置應用程式後，透過在系統設定中移除並重新加入 OpenWhispr 來修復問題",
+        "rowDescription": "重新安裝或重新建置應用程式後，透過在系統設定中移除並重新加入 Voice Desk 來修復問題",
         "title": "重設輔助使用權限"
       },
       "optional": "可選",
@@ -2288,9 +2288,9 @@
       "leaderboardRequiresAccount": "登入後即可管理排行榜參與狀態。",
       "leaderboardRequiresHistory": "加入排行榜前，請先開啟資料保留。",
       "usageAnalytics": "使用分析",
-      "usageAnalyticsDescription": "分享匿名的效能指標，協助我們改善 OpenWhispr。我們絕不會傳送轉錄內容——只有計時和錯誤資料。",
+      "usageAnalyticsDescription": "分享匿名的效能指標，協助我們改善 Voice Desk。我們絕不會傳送轉錄內容——只有計時和錯誤資料。",
       "modelListUpdates": "模型清單更新",
-      "modelListUpdatesDescription": "每 15 分鐘檢查 GitHub 上 OpenWhispr 的公開模型清單，取得新增和已停用的模型。變更會在重新啟動後完全生效。",
+      "modelListUpdatesDescription": "每 15 分鐘檢查 GitHub 上 Voice Desk 的公開模型清單，取得新增和已停用的模型。變更會在重新啟動後完全生效。",
       "dataRetention": "資料保留",
       "dataRetentionDescription": "將轉錄和音訊本地儲存至歷史記錄。停用後，轉錄內容會被貼上但不會被儲存。",
       "transcriptRetention": "轉錄保留",
@@ -2346,7 +2346,7 @@
     "transcription": {
       "customSetup": "自訂設定",
       "customSetupDescription": "使用你自己的供應商和 API Key。",
-      "description": "選擇 OpenWhispr 轉錄語音的方式",
+      "description": "選擇 Voice Desk 轉錄語音的方式",
       "modes": {
         "openwhispr": "OpenWhispr Cloud",
         "providers": "雲端供應商",
@@ -2364,7 +2364,7 @@
       "title": "語音轉文字",
       "toasts": {
         "switchedCloud": {
-          "description": "轉錄將使用 OpenWhispr 雲端服務。",
+          "description": "轉錄將使用 Voice Desk 雲端服務。",
           "title": "已切換至 OpenWhispr Cloud"
         },
         "switchedCustom": {
@@ -2474,7 +2474,7 @@
       "headerErrors": {
         "missingName": "請輸入標頭名稱。",
         "invalidName": "標頭名稱不能包含空格、冒號或其他分隔符號。",
-        "reserved": "OpenWhispr 會自行設定此標頭。",
+        "reserved": "Voice Desk 會自行設定此標頭。",
         "invalidValue": "此值包含標頭無法攜帶的字元，例如彎引號。"
       }
     },
@@ -2489,7 +2489,7 @@
         "description": "請檢查網路連線後再試一次。",
         "retry": "重試"
       },
-      "staleList": "無法連線至 OpenWhispr。顯示的是你上次連線時的工作區。",
+      "staleList": "無法連線至 Voice Desk。顯示的是你上次連線時的工作區。",
       "tab": {
         "general": "一般",
         "members": "成員",
@@ -3436,7 +3436,7 @@
         "planLine": {
           "seatPrice": "每席每月 {{price}}",
           "customPricing": "客製化定價",
-          "invoicedByOpenWhispr": "由 OpenWhispr 開立發票",
+          "invoicedByOpenWhispr": "由 Voice Desk 開立發票",
           "paidBy": "由 {{workspace}} 付費",
           "personalApplies": "適用您的個人方案"
         },
@@ -3513,7 +3513,7 @@
           "yourRole": "您的角色",
           "yourSeat": "您的席位",
           "managedBy": "管理者",
-          "invoicedByOpenWhispr": "由 OpenWhispr 開立發票",
+          "invoicedByOpenWhispr": "由 Voice Desk 開立發票",
           "paidSeat": "付費席位",
           "noPaidSeat": "無付費席位"
         }
@@ -3557,7 +3557,7 @@
         },
         "ask": {
           "subject": "升級 {{workspace}}？",
-          "body": "{{owner}}，你好：\n\n能否在 OpenWhispr 中升級 {{workspace}}？升級後每個人都能使用無限雲端聽寫。可在「設定」的「方案與帳單」中操作。",
+          "body": "{{owner}}，你好：\n\n能否在 Voice Desk 中升級 {{workspace}}？升級後每個人都能使用無限雲端聽寫。可在「設定」的「方案與帳單」中操作。",
           "failed": "無法開啟你的郵件應用程式。請寄信至 {{email}} 提出請求。"
         },
         "errors": {
@@ -3597,7 +3597,7 @@
         "nemotron_3_5_asr_streaming_0_6b": "NVIDIA Nemotron 多語言串流語音辨識，自動語言偵測（15 種語言）",
         "orukeet": "針對多語言語音辨識微調的 Parakeet",
         "parakeet_tdt_110m_en": "適用於低階裝置的輕量英語 ASR，含標點",
-        "ribbon_1": "OpenWhispr 快速 25 種語言語音模型，專為聽寫與口述程式碼訓練"
+        "ribbon_1": "Voice Desk 快速 25 種語言語音模型，專為聽寫與口述程式碼訓練"
       },
       "whisper": {
         "tiny": "最快速，品質較低",
@@ -3764,9 +3764,9 @@
         "mistral_ministral_3_8b_instruct_2512_q4_k_m": "無思考過程的快速模型，適用於清理與工具呼叫",
         "mistral_ministral_3_3b_instruct_2512_q4_k_m": "小巧快速，適合聽寫文字清理",
         "gemma_gemma_4_12b_it_qat_q4_0": "Google 官方 QAT 建置，最適合 16 GB 裝置",
-        "openwhispr_text_edit_0_8b_v1_q8_0": "OpenWhispr 最快的清理模型，專為聽寫訓練",
-        "openwhispr_text_edit_2b_v1_q4_k_m": "OpenWhispr 均衡的清理模型，專為聽寫訓練",
-        "openwhispr_text_edit_4b_v1_q4_k_m": "OpenWhispr 最準確的清理模型，專為聽寫訓練"
+        "openwhispr_text_edit_0_8b_v1_q8_0": "Voice Desk 最快的清理模型，專為聽寫訓練",
+        "openwhispr_text_edit_2b_v1_q4_k_m": "Voice Desk 均衡的清理模型，專為聽寫訓練",
+        "openwhispr_text_edit_4b_v1_q4_k_m": "Voice Desk 最準確的清理模型，專為聽寫訓練"
       },
       "diarization": {
         "segmentation": "用於說話者分離的語音邊界偵測",
@@ -3782,12 +3782,12 @@
     "policy": {
       "guidance": "組織已核准這些模型。請選擇適合你電腦的模型。",
       "notApproved": "未獲組織核准",
-      "noneSupported": "組織未核准此應用程式版本支援的任何本機模型。請更新 OpenWhispr 或聯絡管理員。",
+      "noneSupported": "組織未核准此應用程式版本支援的任何本機模型。請更新 Voice Desk 或聯絡管理員。",
       "emptyIntersection": "你的工作區沒有共同核准的本機模型。請聯絡管理員。",
       "modelBlocked": "請選擇組織核准的本機模型。",
       "modeBlocked": "組織已停用本機處理。",
       "unresolved": "無法取得工作區原則。請連線後再試一次。",
-      "versionBlocked": "請更新 OpenWhispr 以使用組織核准的模型。",
+      "versionBlocked": "請更新 Voice Desk 以使用組織核准的模型。",
       "updateRequired": "需要更新",
       "unavailable": "暫時無法使用",
       "installedTitle": "已安裝的本機模型",
@@ -3855,7 +3855,7 @@
     },
     "tryAgain": "重試",
     "card": {
-      "brand": "OpenWhispr",
+      "brand": "Voice Desk",
       "signalId": "Signal ID",
       "audioSignature": "您的音訊簽名",
       "stop": "停止",
@@ -3992,7 +3992,7 @@
     },
     "structureIntro": {
       "title": "筆記存放在哪裡",
-      "description": "OpenWhispr 將個人想法與協作內容分開，讓合適的人看到合適的筆記。",
+      "description": "Voice Desk 將個人想法與協作內容分開，讓合適的人看到合適的筆記。",
       "personal": {
         "title": "私人",
         "description": "只有你能看到這裡的資料夾和筆記。"
@@ -4352,7 +4352,7 @@
         "dictation": "已安裝並用於聽寫。往後的筆記錄音將使用這個模型。",
         "local": "已安裝。往後的筆記錄音將使用這個模型。",
         "cloud": "這次錄音使用雲端轉錄",
-        "cloudDisclosure": "這次錄音的音訊將傳送至 OpenWhispr 進行轉錄。",
+        "cloudDisclosure": "這次錄音的音訊將傳送至 Voice Desk 進行轉錄。",
         "download": "下載本機模型",
         "choose": "選擇轉錄方式"
       },
@@ -4380,18 +4380,18 @@
       },
       "systemAudioStopped": {
         "title": "會議音訊已停止",
-        "description": "OpenWhispr 已無法擷取其他與會者的聲音。請停止錄製後重新開始，或檢查您的音訊輸出裝置。"
+        "description": "Voice Desk 已無法擷取其他與會者的聲音。請停止錄製後重新開始，或檢查您的音訊輸出裝置。"
       },
       "systemAudioQuiet": {
         "title": "會議音訊已靜默",
         "description": "已有幾分鐘未偵測到任何人聲。如果通話仍在進行，請檢查您的聲音輸出裝置。"
       },
       "externalAttendeesBlocked": "這場會議有組織外部的人員參加。你的組織不允許轉錄這類會議。",
-      "externalAttendeesUnverifiable": "OpenWhispr 無法確認所有受邀者的身分。你的組織僅允許轉錄內部會議。",
+      "externalAttendeesUnverifiable": "Voice Desk 無法確認所有受邀者的身分。你的組織僅允許轉錄內部會議。",
       "externalAttendeesStopped": "由於受邀者中有組織外部的人員，錄音已停止。你仍可繼續做筆記。",
       "participantNoticeRequired": "錄音前請告知所有人",
       "participantNoticeRefused": "您的組織要求在錄音前告知所有人。請重新開始錄音以確認。",
-      "participantNotice": "我正在使用 OpenWhispr 將這場會議轉成逐字稿。",
+      "participantNotice": "我正在使用 Voice Desk 將這場會議轉成逐字稿。",
       "participantNoticeInstructions": "請朗讀以下通知，或將其傳送至會議聊天室。告知所有人後即開始錄音。",
       "copyParticipantNotice": "複製通知",
       "confirmParticipantNotice": "我已告知所有人",
@@ -4403,17 +4403,17 @@
       "participantNoticePosted": "已在會議聊天室傳送參與者通知",
       "participantNoticePostedInClient": "已在 {{client}} 聊天室傳送參與者通知",
       "participantNoticeReasons": {
-        "permissionDenied": "由於未授予輔助使用權限，OpenWhispr 無法自動傳送通知。請在系統設定中授權，或自行告知所有人。",
+        "permissionDenied": "由於未授予輔助使用權限，Voice Desk 無法自動傳送通知。請在系統設定中授權，或自行告知所有人。",
         "unsupportedPlatform": "此裝置暫不支援自動傳送聊天室通知。請在錄音前告知所有人。",
         "unsupportedClient": "此會議應用程式暫不支援自動傳送聊天室通知。請在錄音前告知所有人。",
         "noActiveMeeting": "找不到進行中的 Zoom 或 Microsoft Teams 會議。如果您正在面對面開會或使用其他應用程式，請在錄音前告知所有人。",
         "lobbyWaiting": "您似乎仍在會議等候室中。請先加入會議，或加入後告知所有人。",
-        "ambiguousMeeting": "目前開啟了多個進行中的會議視窗，因此 OpenWhispr 未自動傳送通知。",
-        "chatDisabled": "會議聊天室似乎已停用，因此 OpenWhispr 無法傳送通知。",
-        "privateChatOnly": "會議聊天室未設為「所有人」，因此 OpenWhispr 未傳送通知。",
-        "draftPresent": "您在會議聊天室中有未傳送的草稿，因此 OpenWhispr 未覆寫它。",
-        "deliveryUncertain": "OpenWhispr 無法確認通知是否已在聊天室傳送。請先檢查會議聊天室再決定是否重新傳送。",
-        "chatUnavailable": "OpenWhispr 無法自動在會議聊天室傳送通知。"
+        "ambiguousMeeting": "目前開啟了多個進行中的會議視窗，因此 Voice Desk 未自動傳送通知。",
+        "chatDisabled": "會議聊天室似乎已停用，因此 Voice Desk 無法傳送通知。",
+        "privateChatOnly": "會議聊天室未設為「所有人」，因此 Voice Desk 未傳送通知。",
+        "draftPresent": "您在會議聊天室中有未傳送的草稿，因此 Voice Desk 未覆寫它。",
+        "deliveryUncertain": "Voice Desk 無法確認通知是否已在聊天室傳送。請先檢查會議聊天室再決定是否重新傳送。",
+        "chatUnavailable": "Voice Desk 無法自動在會議聊天室傳送通知。"
       },
       "internalAttendeesQuestion": "這場會議的所有參與者都屬於你的組織嗎？",
       "internalAttendeesConfirm": "是，開始",
@@ -4763,7 +4763,7 @@
       "duplicate": "已存在使用此觸發詞的片段",
       "emptyTitle": "同樣的話，只說",
       "emptyTitleAccent": "一遍",
-      "emptyDescription": "說出觸發詞，OpenWhispr 會把它替換為你儲存的內容：連結、開場白、簽名、提示詞。",
+      "emptyDescription": "說出觸發詞，Voice Desk 會把它替換為你儲存的內容：連結、開場白、簽名、提示詞。",
       "new": "建立片段",
       "examples": {
         "linkedinTrigger": "我的 LinkedIn",
@@ -4809,8 +4809,8 @@
         "signoffTrigger": "郵件結尾",
         "signoffGreeting": "祝好，",
         "referralLabel": "推薦連結",
-        "referralTrigger": "分享 OpenWhispr",
-        "referralReplacement": "試試 OpenWhispr — 透過我的連結可免費獲得一個月：{{link}}",
+        "referralTrigger": "分享 Voice Desk",
+        "referralReplacement": "試試 Voice Desk — 透過我的連結可免費獲得一個月：{{link}}",
         "quickLinkLabel": "快速連結",
         "quickLinkTrigger": "分享連結",
         "quickLinkPrefix": "看看這個："
@@ -5076,7 +5076,7 @@
       "emptyStrip_one": "還有 {{count}} 位隊友尚未加入排行榜。加入後即可開始排名。",
       "emptyStrip_other": "還有 {{count}} 位隊友尚未加入排行榜。加入後即可開始排名。",
       "copyNudge": "複製提醒",
-      "nudgeText": "請在 OpenWhispr → Insights 中加入排行榜，這樣我們就能查看團隊排行榜。",
+      "nudgeText": "請在 Voice Desk → Insights 中加入排行榜，這樣我們就能查看團隊排行榜。",
       "nudgeCopied": "提醒已複製",
       "nudgeCopyError": "無法複製提醒",
       "joinTitle": "查看你在 {{scope}} 中的排名",
@@ -5120,7 +5120,7 @@
         "desktop_words": "桌面版字數",
         "mobile_words": "行動版字數"
       },
-      "shareText": "看看我在 OpenWhispr 上的排名。",
+      "shareText": "看看我在 Voice Desk 上的排名。",
       "shareTitle": "分享排行榜",
       "shareDescription": "複製或下載此卡片，也可以在開啟社群貼文編輯器前先複製。",
       "copyImage": "複製圖片",
@@ -5152,10 +5152,10 @@
     "upgradeEnterpriseSecurity": "企業級安全 SOC 2 Type II, HIPAA, ISO27001",
     "learnMore": "瞭解更多",
     "githubStar": {
-      "title": "OpenWhispr 是開源的",
+      "title": "Voice Desk 是開源的",
       "body": "如果它幫你節省了時間,在 GitHub 上加顆星能讓更多人發現它。",
       "localTitle": "你的聲音只留在這台裝置上",
-      "localBody": "OpenWhispr 是開源的。在 GitHub 上加顆星能讓更多人發現它。",
+      "localBody": "Voice Desk 是開源的。在 GitHub 上加顆星能讓更多人發現它。",
       "action": "在 GitHub 上加星"
     },
     "integrations": "整合",
@@ -5232,8 +5232,8 @@
       "idea": {
         "tab": "想法",
         "title": "提出想法",
-        "description": "怎樣能讓 OpenWhispr 更實用?告訴我們你會用它來做什麼。",
-        "placeholder": "你希望 OpenWhispr 做什麼,以及它能如何幫到你",
+        "description": "怎樣能讓 Voice Desk 更實用?告訴我們你會用它來做什麼。",
+        "placeholder": "你希望 Voice Desk 做什麼,以及它能如何幫到你",
         "send": "傳送想法",
         "sentTitle": "謝謝,我們已收到你的想法。"
       },
@@ -5280,13 +5280,13 @@
       },
       "discord": {
         "title": "Discord 社群",
-        "description": "提問,看看其他人是怎麼使用 OpenWhispr 的。",
+        "description": "提問,看看其他人是怎麼使用 Voice Desk 的。",
         "action": "加入 Discord"
       }
     }
   },
   "postMigration": {
-    "title": "歡迎回到 OpenWhispr",
+    "title": "歡迎回到 Voice Desk",
     "description": "您的筆記與設定已從先前版本保留下來。不過 macOS 會將此視為一款全新的應用程式，因此需要您重新授予部分權限。",
     "done": "完成",
     "remindLater": "稍後提醒我"
@@ -5315,14 +5315,14 @@
     "cudaDescription": "適用於支援的 NVIDIA GPU 的 CUDA 加速。需要目前相容的 NVIDIA 驅動程式。",
     "vulkanDescription": "適用於相容的 AMD、Intel 和 NVIDIA GPU 的 Vulkan 加速。",
     "activationFailed": "GPU 加速無法使用",
-    "activationFailedDescription": "OpenWhispr 已切換為 CPU 轉錄。",
-    "reasoningActivationFailedDescription": "OpenWhispr 已切換為 CPU 處理。",
+    "activationFailedDescription": "Voice Desk 已切換為 CPU 轉錄。",
+    "reasoningActivationFailedDescription": "Voice Desk 已切換為 CPU 處理。",
     "retryActivation": "重試 GPU 加速",
     "redownloadNeeded": "需要重新下載 GPU 加速包",
-    "redownloadNeededDescription": "此版本的 OpenWhispr 無法使用已安裝的 GPU 加速包。請重新下載以重新啟用 GPU 加速。",
+    "redownloadNeededDescription": "此版本的 Voice Desk 無法使用已安裝的 GPU 加速包。請重新下載以重新啟用 GPU 加速。",
     "redownloadButton": "重新下載 GPU 加速包",
     "downloadFailed": "無法下載 GPU 加速包。",
-    "removeFailed": "無法移除所有 {{backend}} 檔案，因此已關閉 {{backend}} 加速。如需釋放空間，請結束 OpenWhispr 並刪除此資料夾：",
+    "removeFailed": "無法移除所有 {{backend}} 檔案，因此已關閉 {{backend}} 加速。如需釋放空間，請結束 Voice Desk 並刪除此資料夾：",
     "blockedByWindows": "Windows 已封鎖此檔案。智慧型應用程式控制、應用程式控制原則或防毒軟體可能會封鎖下載的 GPU 加速包。",
     "remove": "移除",
     "dismiss": "暫時不要",
@@ -5345,11 +5345,11 @@
       "undo": "復原",
       "accessibilityMissing": {
         "title": "需要輔助使用權限",
-        "description": "OpenWhispr 需要輔助使用權限來偵測快捷鍵和貼上文字。請在控制面板中啟用。"
+        "description": "Voice Desk 需要輔助使用權限來偵測快捷鍵和貼上文字。請在控制面板中啟用。"
       },
       "gpuFallback": {
         "title": "GPU 加速無法使用",
-        "description": "OpenWhispr 已切換為 CPU 轉錄。",
+        "description": "Voice Desk 已切換為 CPU 轉錄。",
         "retry": "重試 GPU"
       },
       "gpuPackMigration": {
@@ -5392,7 +5392,7 @@
       "visionModelDescription": "將附有截圖的指令改由另一個支援影像的模型處理。",
       "permissionTitle": "螢幕錄製",
       "permissionDescription": "macOS 需要螢幕錄製權限才能擷取螢幕。",
-      "relaunchHint": "螢幕錄製權限是在 OpenWhispr 執行期間授予的。請結束並重新開啟 OpenWhispr 以開始擷取螢幕截圖。"
+      "relaunchHint": "螢幕錄製權限是在 Voice Desk 執行期間授予的。請結束並重新開啟 Voice Desk 以開始擷取螢幕截圖。"
     },
     "prompt": {
       "title": "助理提示詞",
@@ -5470,15 +5470,15 @@
       "openNote": "開啟筆記",
       "unknownTool": "未知工具：{{name}}",
       "invalidArgs": "{{name}} 的工具參數無效",
-      "search_openwhispr_helpName": "搜尋 OpenWhispr 說明",
-      "read_openwhispr_helpName": "閱讀 OpenWhispr 說明",
-      "get_openwhispr_contextName": "讀取 OpenWhispr 設定",
+      "search_openwhispr_helpName": "搜尋 Voice Desk 說明",
+      "read_openwhispr_helpName": "閱讀 Voice Desk 說明",
+      "get_openwhispr_contextName": "讀取 Voice Desk 設定",
       "load_skillName": "載入技能",
       "propose_skillName": "提議技能",
       "update_skillName": "更新技能",
-      "search_openwhispr_helpStatus": "正在搜尋 OpenWhispr 說明...",
-      "read_openwhispr_helpStatus": "正在閱讀 OpenWhispr 說明...",
-      "get_openwhispr_contextStatus": "正在讀取 OpenWhispr 設定...",
+      "search_openwhispr_helpStatus": "正在搜尋 Voice Desk 說明...",
+      "read_openwhispr_helpStatus": "正在閱讀 Voice Desk 說明...",
+      "get_openwhispr_contextStatus": "正在讀取 Voice Desk 設定...",
       "ask_userName": "提問",
       "ask_userStatus": "正在詢問你...",
       "request_connectionName": "連結",
@@ -5692,7 +5692,7 @@
       "disconnectConfirm": "中斷 {{email}} 的連接？",
       "disconnectDescription": "將不再從此日曆記錄會議筆記。",
       "systemAudioRequired": "需要系統音訊權限",
-      "systemAudioDescription": "要轉錄會議，OpenWhispr 需要系統音訊權限來錄製其他參與者的音訊。我們絕不會錄製您的螢幕。您將被引導至系統設定以啟用此權限。",
+      "systemAudioDescription": "要轉錄會議，Voice Desk 需要系統音訊權限來錄製其他參與者的音訊。我們絕不會錄製您的螢幕。您將被引導至系統設定以啟用此權限。",
       "openSettings": "打開系統設定",
       "connectFailed": "連線失敗",
       "connectFailedDescription": "連線 Google Calendar 時發生錯誤。請再試一次。"
@@ -5709,7 +5709,7 @@
       "disconnectConfirm": "中斷 {{email}} 的連接？",
       "disconnectDescription": "將不再從此日曆記錄會議筆記。",
       "connectFailed": "連線失敗",
-      "identityConflict": "此裝置已連結這個電子郵件地址。請選擇原本的 Microsoft 帳戶，或先在 OpenWhispr 中解除其行事曆連結。",
+      "identityConflict": "此裝置已連結這個電子郵件地址。請選擇原本的 Microsoft 帳戶，或先在 Voice Desk 中解除其行事曆連結。",
       "connectFailedDescription": "連線 Microsoft Calendar 時發生錯誤。請再試一次。"
     },
     "appleCalendar": {
@@ -5721,10 +5721,10 @@
       "disconnectConfirm": "中斷 Apple 日曆的連接？",
       "disconnectDescription": "將不再從 Apple 日曆記錄會議筆記。",
       "permissionDenied": "需要日曆存取權限",
-      "permissionDeniedDescription": "OpenWhispr 需要日曆存取權限來偵測會議。請在系統設定的「隱私權與安全性」→「日曆」中啟用 OpenWhispr。",
+      "permissionDeniedDescription": "Voice Desk 需要日曆存取權限來偵測會議。請在系統設定的「隱私權與安全性」→「日曆」中啟用 Voice Desk。",
       "openSettings": "打開系統設定",
       "connectFailed": "連線失敗",
-      "connectFailedDescription": "連線 Calendar.app 時發生錯誤。請重新啟動 OpenWhispr 後再試一次。"
+      "connectFailedDescription": "連線 Calendar.app 時發生錯誤。請重新啟動 Voice Desk 後再試一次。"
     },
     "api": {
       "description": "管理用於程式存取的 API 金鑰",
@@ -5734,13 +5734,13 @@
     },
     "mcp": {
       "description": "在 Claude、ChatGPT 和 Cursor 中與你的筆記一起聊天、搜尋和工作。",
-      "step1": "在你的 AI 工具中，使用公開 URL 新增 OpenWhispr MCP",
-      "proRequired": "升級到付費方案，以將 OpenWhispr 連接到 Claude、ChatGPT 和 Cursor。",
+      "step1": "在你的 AI 工具中，使用公開 URL 新增 Voice Desk MCP",
+      "proRequired": "升級到付費方案，以將 Voice Desk 連接到 Claude、ChatGPT 和 Cursor。",
       "worksWith": "支援",
       "copyUrl": "複製 MCP URL",
       "copied": "已複製",
       "oauthTitle": "透過 OAuth 登入",
-      "oauthDescription": "在支援 OAuth 的用戶端中新增伺服器 URL，然後登入 OpenWhispr 並授權存取。不需要 API 金鑰。",
+      "oauthDescription": "在支援 OAuth 的用戶端中新增伺服器 URL，然後登入 Voice Desk 並授權存取。不需要 API 金鑰。",
       "apiKeyTitle": "使用 API 金鑰",
       "apiKeyDescription": "對於支援請求標頭的用戶端，請建立具有所需權限的個人 API 金鑰，並使用以下標頭。"
     },
@@ -5751,7 +5751,7 @@
       "local": {
         "label": "本機",
         "freeBadge": "免費",
-        "description": "直接讀取你的本機筆記。無需登入或 API 金鑰 — OpenWhispr 執行時即可使用。"
+        "description": "直接讀取你的本機筆記。無需登入或 API 金鑰 — Voice Desk 執行時即可使用。"
       },
       "cloud": {
         "label": "雲端",
@@ -5771,8 +5771,8 @@
           "cli": "CLI 技能",
           "api": "API 技能"
         },
-        "cliDescription": "安裝 OpenWhispr CLI 技能，讓程式碼代理知道如何在本機或雲端讀取與管理你的筆記。",
-        "apiDescription": "為直接呼叫 HTTP REST API 或遠端 MCP 伺服器的代理安裝 OpenWhispr API 技能。",
+        "cliDescription": "安裝 Voice Desk CLI 技能，讓程式碼代理知道如何在本機或雲端讀取與管理你的筆記。",
+        "apiDescription": "為直接呼叫 HTTP REST API 或遠端 MCP 伺服器的代理安裝 Voice Desk API 技能。",
         "status": {
           "installed": "已安裝",
           "updateAvailable": "有可用更新",
@@ -5816,7 +5816,7 @@
       "upgrade": "升級"
     },
     "notABot": {
-      "description": "OpenWhispr 直接從您的系統擷取音訊 — 它不會以參與者身分加入您的會議。只需連接日曆，正常記錄筆記即可。"
+      "description": "Voice Desk 直接從您的系統擷取音訊 — 它不會以參與者身分加入您的會議。只需連接日曆，正常記錄筆記即可。"
     },
     "nav": {
       "label": "整合分區",
@@ -5871,7 +5871,7 @@
         "reconnect_needed": "需要在設定中重新連接 Slack。",
         "connection_changed": "傳送前 Slack 連線發生了變化，因此未傳送任何內容。",
         "rate_limited": "Slack 忙碌中，請稍後再試。",
-        "missing_scope": "OpenWhispr 沒有權限在那裡發佈。請在設定中重新連接 Slack。",
+        "missing_scope": "Voice Desk 沒有權限在那裡發佈。請在設定中重新連接 Slack。",
         "msg_too_long": "訊息對 Slack 來說太長了（格式化後最多 12,000 個字元）。",
         "no_text": "訊息是空的。",
         "network": "無法連線到 Slack，未傳送任何內容。",
@@ -5890,9 +5890,9 @@
           "connection_changed": "發佈前 GitHub 連線發生了變化，因此未發佈任何內容。",
           "credential_save_failed": "無法在這台電腦上儲存 GitHub 登入資訊，未發佈任何內容。請再試一次。",
           "generic": "發生問題，未在 GitHub 上發佈任何內容。",
-          "not_installed": "此存放庫未安裝 OpenWhispr GitHub App。請在設定中新增。未發佈任何內容。",
-          "repo_unlisted": "無法確認此存放庫是否已安裝 OpenWhispr GitHub App。請檢查存放庫名稱。未發佈任何內容。",
-          "no_repositories": "尚未為 OpenWhispr GitHub App 選擇存放庫。請在設定中選擇。未發佈任何內容。",
+          "not_installed": "此存放庫未安裝 Voice Desk GitHub App。請在設定中新增。未發佈任何內容。",
+          "repo_unlisted": "無法確認此存放庫是否已安裝 Voice Desk GitHub App。請檢查存放庫名稱。未發佈任何內容。",
+          "no_repositories": "尚未為 Voice Desk GitHub App 選擇存放庫。請在設定中選擇。未發佈任何內容。",
           "forbidden": "您沒有在此存放庫中執行此操作的權限，未發佈任何內容。",
           "not_found": "找不到該 Issue 或提取要求，未發佈任何內容。",
           "issues_disabled": "此存放庫已關閉 Issue，未發佈任何內容。",
@@ -5937,7 +5937,7 @@
           "wrong_workspace": "該議題位於另一個 Linear 工作區，未傳送任何內容。",
           "invalid_reference": "這不是 Linear 議題，未傳送任何內容。",
           "refused": "Linear 拒絕了請求，未傳送任何內容。",
-          "unknown_action": "OpenWhispr 無法在 Linear 中執行此操作，未傳送任何內容。",
+          "unknown_action": "Voice Desk 無法在 Linear 中執行此操作，未傳送任何內容。",
           "generic": "發生問題，未向 Linear 傳送任何內容。"
         },
         "salesforce": {
@@ -5950,7 +5950,7 @@
           "invalid_input": "Salesforce 無法接受目前的內容，未傳送任何內容。",
           "too_long": "對 Salesforce 來說太長，未傳送任何內容。",
           "refused": "Salesforce 拒絕了請求，未傳送任何內容。",
-          "unknown_action": "OpenWhispr 無法在 Salesforce 中執行此操作，未傳送任何內容。",
+          "unknown_action": "Voice Desk 無法在 Salesforce 中執行此操作，未傳送任何內容。",
           "generic": "發生問題，未向 Salesforce 傳送任何內容。",
           "stale_record": "審核後Salesforce資料已變更，請重新整理並審核。",
           "source_unavailable": "來源筆記不存在或無法存取。",
@@ -6099,19 +6099,19 @@
         "oauth_denied": "由於未獲得授權，Slack 未連接。",
         "oauth_timeout": "連接耗時過長，請重試。",
         "oauth_state_mismatch": "該登入連結已過期，請重試。",
-        "ports_busy": "另一個應用程式正在使用 OpenWhispr 連接所需的連接埠。請關閉它後重試。",
+        "ports_busy": "另一個應用程式正在使用 Voice Desk 連接所需的連接埠。請關閉它後重試。",
         "token_exchange_failed": "Slack 未完成連接，請重試。",
         "not_configured": "此版本中 Slack 不可用。",
         "connection_changed": "連接過程中您的帳戶或 Slack 連接發生了變化，請重試。",
-        "signed_out": "請登入 OpenWhispr 以連接 Slack。",
+        "signed_out": "請登入 Voice Desk 以連接 Slack。",
         "policy_blocked": "您的組織已關閉連接器。",
         "policy_unavailable": "無法檢查您的組織設定，請重試。"
       },
       "browser": {
         "connectedTitle": "Slack 已連接",
-        "connectedBody": "您可以關閉此分頁並返回 OpenWhispr。",
+        "connectedBody": "您可以關閉此分頁並返回 Voice Desk。",
         "failedTitle": "Slack 未連接",
-        "failedBody": "請返回 OpenWhispr 重試。"
+        "failedBody": "請返回 Voice Desk 重試。"
       },
       "pickDestination": "你指的是哪個「{{destination}}」？"
     },
@@ -6127,7 +6127,7 @@
       "connectedAs_unknown": "已以 {{account}} 身分連接",
       "needsReconnect": "需要重新連接 GitHub。",
       "reviewOnGithub": "在 GitHub 上查看",
-      "disconnectedHint": "已在這台電腦上中斷連接。在您於 GitHub 上移除之前，GitHub 會保留 OpenWhispr 的授權。",
+      "disconnectedHint": "已在這台電腦上中斷連接。在您於 GitHub 上移除之前，GitHub 會保留 Voice Desk 的授權。",
       "errors": {
         "connect_failed": "無法連接 GitHub，請重試。",
         "disconnect_failed": "無法中斷 GitHub 連接，請重試。",
@@ -6135,7 +6135,7 @@
         "token_exchange_failed": "GitHub 未完成連接，請重試。",
         "not_configured": "此版本中 GitHub 不可用。",
         "connection_changed": "連接過程中您的帳戶或 GitHub 連接發生了變化，請重試。",
-        "signed_out": "請登入 OpenWhispr 以連接 GitHub。",
+        "signed_out": "請登入 Voice Desk 以連接 GitHub。",
         "policy_blocked": "您的組織已關閉連接器。",
         "policy_unavailable": "無法檢查您的組織設定，請重試。",
         "code_expired": "代碼已過期，請重試。",
@@ -6161,32 +6161,32 @@
       "connect": "連接",
       "reconnect": "重新連接",
       "disconnect": "中斷連接",
-      "connecting": "請在瀏覽器中完成連接… 如果 Google 顯示存取已遭封鎖，需要您機構的 Google 管理員允許 OpenWhispr。",
+      "connecting": "請在瀏覽器中完成連接… 如果 Google 顯示存取已遭封鎖，需要您機構的 Google 管理員允許 Voice Desk。",
       "connectedAs": "已以 {{account}} 身分連接",
       "needsReconnect": "需要重新連接 Gmail。",
-      "grantKept": "已中斷連線。Google 日曆使用相同的 Google 權限，因此在您也中斷 Google 日曆的連線之前，OpenWhispr 仍會顯示在您的 Google 帳戶中。",
+      "grantKept": "已中斷連線。Google 日曆使用相同的 Google 權限，因此在您也中斷 Google 日曆的連線之前，Voice Desk 仍會顯示在您的 Google 帳戶中。",
       "errors": {
         "connect_failed": "無法連接 Gmail，請重試。",
         "disconnect_failed": "無法中斷 Gmail 連接，請重試。",
         "oauth_denied": "由於未獲得授權，Gmail 未連接。",
-        "oauth_timeout": "連接耗時過長。如果 Google 顯示存取已遭封鎖，請要求您機構的 Google 管理員允許 OpenWhispr；否則請重試。",
+        "oauth_timeout": "連接耗時過長。如果 Google 顯示存取已遭封鎖，請要求您機構的 Google 管理員允許 Voice Desk；否則請重試。",
         "oauth_state_mismatch": "該登入連結已過期，請重試。",
-        "ports_busy": "另一個應用程式正在使用 OpenWhispr 連接所需的連接埠。請關閉它後重試。",
+        "ports_busy": "另一個應用程式正在使用 Voice Desk 連接所需的連接埠。請關閉它後重試。",
         "token_exchange_failed": "Google 未完成連接，請重試。",
         "not_configured": "此版本中 Gmail 不可用。",
         "connection_changed": "連接過程中您的帳戶或 Gmail 連接發生了變化，請重試。",
-        "signed_out": "請登入 OpenWhispr 以連接 Gmail。",
+        "signed_out": "請登入 Voice Desk 以連接 Gmail。",
         "policy_blocked": "您的組織已關閉連接器。",
         "policy_unavailable": "無法檢查您的組織設定，請重試。",
         "permission_not_granted": "由於未授予傳送郵件的權限，Gmail 未連接。請重新連接並保持勾選該權限。",
         "email_not_verified": "Google 尚未驗證此帳戶的電子郵件地址，因此 Gmail 未連接。",
-        "domain_policy": "您機構的 Google 管理員已封鎖此應用程式。請他們允許 OpenWhispr。"
+        "domain_policy": "您機構的 Google 管理員已封鎖此應用程式。請他們允許 Voice Desk。"
       },
       "browser": {
         "connectedTitle": "Gmail 已連接",
-        "connectedBody": "您可以關閉此分頁並返回 OpenWhispr。",
+        "connectedBody": "您可以關閉此分頁並返回 Voice Desk。",
         "failedTitle": "Gmail 未連接",
-        "failedBody": "請返回 OpenWhispr 重試。"
+        "failedBody": "請返回 Voice Desk 重試。"
       }
     },
     "linear": {
@@ -6204,20 +6204,20 @@
         "oauth_denied": "由於未獲得授權，Linear 未連接。",
         "oauth_timeout": "連接耗時過長，請重試。",
         "oauth_state_mismatch": "該登入連結已過期，請重試。",
-        "ports_busy": "另一個應用程式正在使用 OpenWhispr 連接所需的連接埠。請關閉它後重試。",
+        "ports_busy": "另一個應用程式正在使用 Voice Desk 連接所需的連接埠。請關閉它後重試。",
         "token_exchange_failed": "Linear 未完成連接，請重試。",
         "not_configured": "此版本中 Linear 不可用。",
         "connection_changed": "連接過程中您的帳戶或 Linear 連接發生了變化，請重試。",
-        "signed_out": "請登入 OpenWhispr 以連接 Linear。",
+        "signed_out": "請登入 Voice Desk 以連接 Linear。",
         "policy_blocked": "您的組織已關閉連接器。",
         "policy_unavailable": "無法檢查您的組織設定，請重試。",
         "permission_not_granted": "由於未授予全部權限，Linear 未連接。請重新連接並允許所有權限。"
       },
       "browser": {
         "connectedTitle": "Linear 已連接",
-        "connectedBody": "您可以關閉此分頁並返回 OpenWhispr。",
+        "connectedBody": "您可以關閉此分頁並返回 Voice Desk。",
         "failedTitle": "Linear 未連接",
-        "failedBody": "請返回 OpenWhispr 重試。"
+        "failedBody": "請返回 Voice Desk 重試。"
       },
       "notes": {
         "priority": {
@@ -6305,8 +6305,8 @@
           "connection_changed": "GitHub 連線已變更。",
           "credential_save_failed": "無法在這台電腦上儲存 GitHub 登入資訊。",
           "generic": "在 GitHub 上操作未成功。",
-          "not_installed": "那裡未安裝 OpenWhispr GitHub App。",
-          "repo_unlisted": "無法確認那裡是否已安裝 OpenWhispr GitHub App。",
+          "not_installed": "那裡未安裝 Voice Desk GitHub App。",
+          "repo_unlisted": "無法確認那裡是否已安裝 Voice Desk GitHub App。",
           "no_repositories": "尚未選擇 GitHub 存放庫。",
           "forbidden": "在該存放庫中沒有權限。",
           "not_found": "找不到該 Issue 或提取要求。",
@@ -6407,11 +6407,11 @@
         "oauth_denied": "由於未獲得授權，Salesforce 未連接。",
         "oauth_timeout": "連接耗時過長，請重試。",
         "oauth_state_mismatch": "該登入連結已過期，請重試。",
-        "ports_busy": "另一個應用程式正在使用 OpenWhispr 連接所需的連接埠。請關閉它後重試。",
+        "ports_busy": "另一個應用程式正在使用 Voice Desk 連接所需的連接埠。請關閉它後重試。",
         "token_exchange_failed": "Salesforce 未完成連接，請重試。",
         "not_configured": "此版本中 Salesforce 不可用。",
         "connection_changed": "連接過程中您的帳戶或 Salesforce 連接發生了變化，請重試。",
-        "signed_out": "請登入 OpenWhispr 以連接 Salesforce。",
+        "signed_out": "請登入 Voice Desk 以連接 Salesforce。",
         "policy_blocked": "您的組織已關閉連接器。",
         "policy_unavailable": "無法檢查您的組織設定，請重試。",
         "permission_not_granted": "由於未授予全部權限，Salesforce 未連接。請重新連接並允許所有權限。",
@@ -6419,19 +6419,19 @@
       },
       "browser": {
         "connectedTitle": "Salesforce 已連接",
-        "connectedBody": "您可以關閉此分頁並返回 OpenWhispr。",
+        "connectedBody": "您可以關閉此分頁並返回 Voice Desk。",
         "failedTitle": "Salesforce 未連接",
-        "failedBody": "請返回 OpenWhispr 重試。"
+        "failedBody": "請返回 Voice Desk 重試。"
       },
       "notes": {
         "updateExisting": "更新先前儲存的活動，不會建立另一個工作。",
         "earlierAttemptUncertain": "先前的嘗試可能已將此內容儲存到 Salesforce。再次傳送前，請先在 Salesforce 中檢查該記錄。",
         "replacesMissing": "先前儲存的活動已不在 Salesforce 的此記錄上，或你已無法查看，因此將建立新的活動。",
-        "editedInSalesforce": "OpenWhispr 儲存此活動後，有人在 Salesforce 中編輯過它。傳送後將取代這些編輯。",
+        "editedInSalesforce": "Voice Desk 儲存此活動後，有人在 Salesforce 中編輯過它。傳送後將取代這些編輯。",
         "sourceNote": "來自筆記「{{title}}」。",
         "sourceNoteUntitled": "來自一篇無標題筆記。"
       },
-      "provenance": "來源：OpenWhispr — {{title}}{{date}}",
+      "provenance": "來源：Voice Desk — {{title}}{{date}}",
       "briefing": {
         "untitledRecord": "所選 Salesforce 記錄",
         "retrieved": "擷取時間：{{time}}",
@@ -6547,7 +6547,7 @@
       "more": "{{name}} 的更多動作",
       "files": "檔案",
       "copyFile": "複製 {{path}}",
-      "neverRun": "OpenWhispr 從不執行指令碼",
+      "neverRun": "Voice Desk 從不執行指令碼",
       "uninstall": "解除安裝",
       "uninstallConfirm": "要解除安裝 {{name}} 嗎？它會從這台電腦中移除。",
       "uninstallConfirmSynced": "要解除安裝 {{name}} 嗎？它會從這台電腦和你的其他裝置中移除。",
@@ -6570,7 +6570,7 @@
       "revealFailed": "無法找到此技能的資料夾",
       "writeFailed": "無法儲存技能",
       "writeFailedNoSpace": "您的磁碟已滿。",
-      "writeFailedPermission": "OpenWhispr 無法寫入其技能資料夾。",
+      "writeFailedPermission": "Voice Desk 無法寫入其技能資料夾。",
       "loadFailed": "無法讀取您的技能"
     },
     "manage": {
@@ -6657,7 +6657,7 @@
       "reservedWord": "包含「claude」或「anthropic」的名稱無法上傳到 Claude",
       "longBody": "指示超過 500 行，可能會拖慢助理",
       "longDescription": "描述超過 300 個字元；較短的描述更容易被準確選中",
-      "unknownKeys": "開頭有額外的資訊，OpenWhispr 會保留但不會使用"
+      "unknownKeys": "開頭有額外的資訊，Voice Desk 會保留但不會使用"
     },
     "recommended": {
       "action-items-to-linear": {
@@ -6771,7 +6771,7 @@
     "systemAudioRequired": "需要系統音訊權限來錄製其他參與者的音訊。",
     "openSettings": "打開系統設定",
     "connectCalendar": "連接您的日曆",
-    "connectCalendarDescription": "無需離開 OpenWhispr 即可查看並加入您的會議。",
+    "connectCalendarDescription": "無需離開 Voice Desk 即可查看並加入您的會議。",
     "finishInBrowser": "請在瀏覽器中完成連結…"
   },
   "notesView": {
@@ -6826,7 +6826,7 @@
         "invitationActions": "邀請操作",
         "resendSent": "邀請已傳送",
         "resendThrottled": "邀請剛剛已傳送，請一分鐘後再試。",
-        "syncPrompt": "分享後，這則筆記會在你的 OpenWhispr 雲端保留一份副本。在你選擇分享對象之前，只有你能看到它。",
+        "syncPrompt": "分享後，這則筆記會在你的 Voice Desk 雲端保留一份副本。在你選擇分享對象之前，只有你能看到它。",
         "syncAndShare": "同步筆記",
         "visibility": {
           "label": "可見性",
@@ -6888,12 +6888,12 @@
   },
   "permissionsGate": {
     "title": "需要權限",
-    "description": "OpenWhispr 需要一些權限才能在此電腦上正常運作。",
+    "description": "Voice Desk 需要一些權限才能在此電腦上正常運作。",
     "continue": "繼續"
   },
   "apiKeysSection": {
     "title": "API 金鑰",
-    "description": "建立金鑰以程式化方式存取 OpenWhispr API。",
+    "description": "建立金鑰以程式化方式存取 Voice Desk API。",
     "empty": "尚無 API 金鑰",
     "createButton": "建立 API 金鑰",
     "create": {
@@ -7418,20 +7418,20 @@
       }
     },
     "setup": {
-      "introTitle": "讓 OpenWhispr\n照你說話的方式寫",
+      "introTitle": "讓 Voice Desk\n照你說話的方式寫",
       "introDescription": "為不同的應用程式設定你的語氣和風格。",
       "personalize": "開始個人化",
-      "cleanupOffTitle": "讓 OpenWhispr\n學會你的風格",
+      "cleanupOffTitle": "讓 Voice Desk\n學會你的風格",
       "cleanupOffDescription": "開啟文字整理，再為不同的應用程式設定你的語氣和風格。",
       "stepDescription": "選出最像你的範例。",
       "progress": "第 {{current}} 步，共 {{total}} 步",
       "finish": "完成"
     },
     "banner": {
-      "title": "教 OpenWhispr 學會你的寫法",
+      "title": "教 Voice Desk 學會你的寫法",
       "description": "為工作、朋友以及兩者之間的一切設定你偏好的語氣。",
       "start": "立即開始",
-      "cleanupOffTitle": "讓 OpenWhispr 學會你的風格",
+      "cleanupOffTitle": "讓 Voice Desk 學會你的風格",
       "cleanupOffDescription": "開啟文字整理，為訊息、郵件和其他地方選一種語氣。",
       "notNow": "暫時不要",
       "decoration": "你的文字應該聽起來就像你。無論你寫什麼，寫給誰。"
@@ -7525,7 +7525,7 @@
         "timeout": "音訊服務商未及時回應。請檢查您的網路或 VPN。",
         "credentialMissing": "此裝置尚未佈建此連線所需的憑證。",
         "configChanged": "您的組織已變更此音訊設定。請重新開啟設定後再試一次。",
-        "protocolFailed": "音訊服務商回傳了 OpenWhispr 不支援的格式。請檢查部署與通訊協定。",
+        "protocolFailed": "音訊服務商回傳了 Voice Desk 不支援的格式。請檢查部署與通訊協定。",
         "networkFailed": "無法連線至音訊服務商。請檢查您的網路、VPN 與 DNS。",
         "secureStorageUnavailable": "此裝置沒有安全的憑證儲存區。在 Linux 上，請安裝並解鎖金鑰圈（例如 GNOME Keyring 或 KWallet）後再試一次。"
       },
@@ -7537,7 +7537,7 @@
         "rateLimited": "測試要求過多。請稍候幾分鐘再試一次。"
       },
       "bootstrapNotProtected": "引導檔案必須歸您所有，且只有您能讀取。請 IT 部門重新派送。",
-      "bootstrapUnreadable": "OpenWhispr 無法讀取引導檔案。請 IT 部門讓您的帳號可以讀取。",
+      "bootstrapUnreadable": "Voice Desk 無法讀取引導檔案。請 IT 部門讓您的帳號可以讀取。",
       "bootstrapMismatch": "引導檔案與您的帳號、此工作區或其設定的憑證不符。",
       "testLinkOtherWorkspace": "此測試連結對應的是其他工作區。請切換到該工作區，然後重新開啟連結。"
     }

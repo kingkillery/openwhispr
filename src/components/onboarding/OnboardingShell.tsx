@@ -349,7 +349,7 @@ export default function OnboardingShell({
 export function CompactOnboardingFrame({
   children,
   showBrandMark = true,
-  showLegalNotice = true,
+  showLegalNotice = false,
   embedded = false,
 }: CompactOnboardingFrameProps) {
   const { t } = useTranslation();

@@ -23,9 +23,12 @@ if (typeof window !== "undefined" && typeof window.localStorage !== "undefined")
         cloudTranscriptionModel: MSI_STT_MODEL,
 
         // B) Cleanup -> prior OpenRouter setup (not Qwen3-Coder)
+        // Mode must be a canonical InferenceMode. "providers" is BYOK cloud; any
+        // other string (e.g. "cloud") is coerced to "openwhispr" by settingsStore
+        // and routes requests to the unconfigured OpenWhispr Cloud API.
         useCleanupModel: "true",
         useReasoningModel: "true",
-        cleanupMode: "cloud",
+        cleanupMode: "providers",
         cleanupCloudMode: "byok",
         cleanupProvider: "openrouter",
         cleanupCloudBaseUrl: "",
@@ -36,21 +39,21 @@ if (typeof window !== "undefined" && typeof window.localStorage !== "undefined")
 
         // C) Dictation Assistant -> prior OpenRouter setup
         useDictationAgent: "true",
-        dictationAgentMode: "cloud",
+        dictationAgentMode: "providers",
         dictationAgentCloudMode: "byok",
         dictationAgentProvider: "openrouter",
         dictationAgentCloudBaseUrl: "",
         dictationAgentModel: "minimax/minimax-m3.1-flash",
 
         // D) Chat Assistant -> prior OpenRouter setup
-        chatAgentMode: "cloud",
+        chatAgentMode: "providers",
         chatAgentCloudMode: "byok",
         chatAgentProvider: "openrouter",
         chatAgentCloudBaseUrl: "",
         chatAgentModel: "minimax/minimax-m3.1-flash",
 
         // E) Note Formatting -> prior OpenRouter setup
-        noteFormattingMode: "cloud",
+        noteFormattingMode: "providers",
         noteFormattingCloudMode: "byok",
         noteFormattingProvider: "openrouter",
         noteFormattingCloudBaseUrl: "",

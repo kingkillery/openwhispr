@@ -401,7 +401,7 @@ export default function DictationAgentSettings() {
             <SettingsPanelRow>
               <SettingsRow
                 label="Enable local desktop actions"
-                description="Divert fresh assistant voice submissions to the local desktop action controller. Ordinary dictation and hosted connectors remain unchanged."
+                description="Divert fresh assistant voice submissions to the local desktop action controller. Ordinary dictation remains unchanged."
               >
                 <Toggle
                   checked={useLocalDesktopActions}
@@ -450,7 +450,7 @@ export default function DictationAgentSettings() {
                     }}
                     className="h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground"
                   >
-                    <option value="openwhispr-config">OpenWhispr configured model (default)</option>
+                    <option value="openwhispr-config">Use configured model (default)</option>
                     <option
                       value="ompk-restricted"
                       disabled={desktopActionView.ompkOptionDisabled}

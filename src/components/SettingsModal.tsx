@@ -89,7 +89,10 @@ export default function SettingsModal({
   const signedIn = Boolean(isSignedIn);
 
   const nav = useMemo(
-    () => buildSettingsNav({ isSignedIn: signedIn, hasWorkspace, canManageSettings }),
+    () =>
+      buildSettingsNav({ isSignedIn: signedIn, hasWorkspace, canManageSettings }).filter(
+        ({ id }) => id !== "account" && id !== "plansBilling"
+      ),
     [signedIn, hasWorkspace, canManageSettings]
   );
   // Until the workspace list loads, which workspace pages exist is unknown; a deep link to one
@@ -114,7 +117,10 @@ export default function SettingsModal({
   // deleted, signed out); land on the nearest page that still exists.
   const activeSection =
     requestedSection && navKnown && !nav.some((entry) => entry.id === requestedSection)
-      ? resolveSettingsSection(requestedSection, nav)
+      ? (() => {
+          const section = resolveSettingsSection(requestedSection, nav);
+          return section === "account" ? "general" : section;
+        })()
       : requestedSection;
   useEffect(() => {
     if (!activeSection || activeSection === requestedSection) return;

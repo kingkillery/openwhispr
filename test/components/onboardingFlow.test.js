@@ -118,7 +118,6 @@ test("guest flow keeps permissions and the hotkey before setup choice", async ()
   // finalizeOnboarding registers the dictation hotkey on every path, so guests
   // must still grant the mic and see the key they are getting.
   assert.deepEqual(getOnboardingRoute({ authPath: "guest", setupMode: null, agentAllowed: true }), [
-    "auth",
     "permissions",
     "dictation-hotkey",
     "setup-choice",
@@ -137,7 +136,7 @@ test("setup choice appends the selected two-stage BYOK route", async () => {
   const { getOnboardingRoute } = await load();
   assert.deepEqual(
     getOnboardingRoute({ authPath: "guest", setupMode: "byok", agentAllowed: true }),
-    ["auth", "permissions", "dictation-hotkey", "setup-choice", "byok-dictation", "byok-assistant"]
+    ["permissions", "dictation-hotkey", "setup-choice", "byok-dictation", "byok-assistant"]
   );
 });
 
@@ -152,7 +151,7 @@ test("choosing local appends one step", async () => {
   );
   assert.deepEqual(
     getOnboardingRoute({ authPath: "guest", setupMode: "local", agentAllowed: true }),
-    ["auth", "permissions", "dictation-hotkey", "setup-choice", "local-setup"]
+    ["permissions", "dictation-hotkey", "setup-choice", "local-setup"]
   );
   assert.equal(route.includes("local-dictation"), false);
   assert.equal(route.includes("local-assistant"), false);
@@ -293,7 +292,7 @@ test("only a signed-in account with an uncommitted choice skips enterprise setup
   };
 
   assert.equal(shouldSkipOnboardingSetupChoice(base), true);
-  assert.equal(shouldSkipOnboardingSetupChoice({ ...base, setupMode: "cloud" }), true);
+  assert.equal(shouldSkipOnboardingSetupChoice({ ...base, setupMode: "cloud" }), false);
   assert.equal(shouldSkipOnboardingSetupChoice({ ...base, setupMode: "local" }), false);
   assert.equal(shouldSkipOnboardingSetupChoice({ ...base, authPath: "guest" }), false);
   assert.equal(shouldSkipOnboardingSetupChoice({ ...base, isSignedIn: false }), false);

@@ -62,31 +62,17 @@ test("Reset app removes the skills folder and its versions folder", () => {
   ]);
 });
 
-// cleanup-app can't run outside Electron (it closes the database, clears
-// sessions and relaunches), so this pins the order in its source. Settings
-// signs out before calling it, so the revoke must not depend on a signed-in
-// account (revokeAllStored reads every account's login from disk). It still
-// needs the receipts database, for the cancelled receipts of pending cards,
-// and the connector files themselves.
-test("device cleanup revokes every stored connector login before the files and receipts go", () => {
+// Connectors were removed, so nothing can revoke a login at its provider any
+// more. A profile that connected one on an earlier build still has the
+// encrypted login on disk, and Reset app must keep deleting it.
+test("device cleanup has no connector manager left to call, and still deletes stored connector logins", () => {
   assert.ok(cleanupHandler, "cleanup-app handler is present");
   const source = cleanupHandler[1];
-  const revoke = source.indexOf("this.connectorManager?.revokeAllStored()");
+  assert.ok(!source.includes("connectorManager"), "device cleanup calls no connector manager");
   assert.ok(
-    revoke >= 0,
-    "device cleanup revokes connector logins (Slack, Gmail) at their providers"
+    source.includes(
+      'for (const directoryName of ["bin", "llama-cpp", "connectors", "skills", "skill-versions"])'
+    ),
+    "the connectors folder is still removed"
   );
-  assert.ok(
-    !source.includes("this.connectorManager?.disconnectAll()"),
-    "device cleanup doesn't use disconnectAll, which needs a signed-in account"
-  );
-
-  for (const later of [
-    "this.databaseManager?.db?.close()",
-    'for (const directoryName of ["bin", "llama-cpp", "connectors", "skills", "skill-versions"])',
-  ]) {
-    const at = source.indexOf(later);
-    assert.ok(at >= 0, `device cleanup still contains ${later}`);
-    assert.ok(revoke < at, `connector logins are revoked before ${later}`);
-  }
 });

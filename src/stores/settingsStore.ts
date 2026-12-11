@@ -154,7 +154,7 @@ export const LLM_ENTERPRISE_POLICY_PROVIDER_IDS = ["bedrock"] as const;
 export const TRANSCRIPTION_ENTERPRISE_POLICY_PROVIDER_IDS = ["azure", "openai-compatible"] as const;
 
 const TRANSCRIPTION_POLICY_CATALOG = {
-  modes: ["openwhispr", "providers", "local", "self-hosted", "enterprise"] as const,
+  modes: ["providers", "local", "self-hosted", "enterprise"] as const,
   byokProviders: TRANSCRIPTION_POLICY_PROVIDER_IDS,
   enterpriseProviders: TRANSCRIPTION_ENTERPRISE_POLICY_PROVIDER_IDS,
 };
@@ -172,7 +172,7 @@ const MEETING_TRANSCRIPTION_POLICY_CATALOG = {
 };
 
 const LLM_POLICY_CATALOG = {
-  modes: ["openwhispr", "providers", "local", "self-hosted", "enterprise"] as const,
+  modes: ["providers", "local", "self-hosted", "enterprise"] as const,
   byokProviders: LLM_POLICY_PROVIDER_IDS,
   enterpriseProviders: LLM_ENTERPRISE_POLICY_PROVIDER_IDS,
 };
@@ -1216,6 +1216,196 @@ function migrateRetiredCloudModels() {
 
 migrateRetiredCloudModels();
 
+// --- Retired hosted mode ---
+//
+// Upstream builds can send audio and text to the vendor's hosted service: the
+// "openwhispr" mode, reached by signing in, and the default wherever a mode key
+// was never written. This build has no such service. The identifier stays in the
+// InferenceMode union and in the one-time migrations above, which describe what
+// older builds stored, so three things keep it from ever routing a request:
+//
+//   1. retireHostedSelections() rewrites what a profile stored, on every launch
+//      and before the store reads a key, onto the local or bring-your-own-key
+//      route that profile already had. One with neither gets local speech and an
+//      unconfigured bring-your-own-key text model, which skips with a setup notice.
+//   2. guardSettingsWrites() holds the store's defaults and every later write
+//      through its setState (a setter, another window's storage event, a value
+//      pushed from main) to the same rule, and keeps `isSignedIn` — the other
+//      half of every hosted route's test — false.
+//   3. hostedFreeValue() keeps a setter from writing the value back to disk.
+const RETIRED_HOSTED_MODE = "openwhispr";
+
+
+interface TranscriptionScopeStorageKeys {
+  mode: string;
+  useLocal: string;
+  cloudMode: string;
+  provider: string;
+  /**
+   * A blank cloud routing or provider falls back to dictation's. Uploads route on
+   * those fields, so theirs does; note recordings route on their mode alone.
+   */
+  inheritsDictation: boolean;
+}
+
+const TRANSCRIPTION_SCOPE_STORAGE_KEYS: readonly TranscriptionScopeStorageKeys[] = [
+  {
+    mode: "transcriptionMode",
+    useLocal: "useLocalWhisper",
+    cloudMode: "cloudTranscriptionMode",
+    provider: "cloudTranscriptionProvider",
+    inheritsDictation: false,
+  },
+  {
+    mode: "uploadTranscriptionMode",
+    useLocal: "uploadUseLocalWhisper",
+    cloudMode: "uploadCloudTranscriptionMode",
+    provider: "uploadCloudTranscriptionProvider",
+    inheritsDictation: true,
+  },
+  {
+    mode: "meetingTranscriptionMode",
+    useLocal: "meetingUseLocalWhisper",
+    cloudMode: "meetingCloudTranscriptionMode",
+    provider: "meetingCloudTranscriptionProvider",
+    inheritsDictation: false,
+  },
+];
+
+// What the retired value becomes when something still writes it. "providers" and
+// "byok" go together and leave the local flag alone, so the three fields a
+// transcription route is read from keep agreeing with each other.
+const RETIRED_HOSTED_REPLACEMENTS: Readonly<Record<string, string>> = Object.fromEntries([
+  ...TRANSCRIPTION_SCOPE_STORAGE_KEYS.flatMap(({ mode, cloudMode, provider }) => [
+    [mode, "providers"],
+    [cloudMode, "byok"],
+    [
+      provider,
+      provider === "cloudTranscriptionProvider" ? DEFAULT_CLOUD_TRANSCRIPTION_PROVIDER : "",
+    ],
+  ]),
+  ...Object.values<InferenceScopeDefinition>(INFERENCE_SCOPES).flatMap(({ storeKeys }) => [
+    [storeKeys.mode, "providers"],
+    [storeKeys.provider, ""],
+    ...(storeKeys.cloudMode ? [[storeKeys.cloudMode, "byok"]] : []),
+  ]),
+]);
+
+function hostedFreeValue<T>(key: string, value: T): T | string {
+  return value === RETIRED_HOSTED_MODE && Object.hasOwn(RETIRED_HOSTED_REPLACEMENTS, key)
+    ? RETIRED_HOSTED_REPLACEMENTS[key]
+    : value;
+}
+
+function withoutRetiredHostedMode<T extends object>(patch: T): T {
+  let cleaned: Record<string, unknown> | null = null;
+  for (const [key, value] of Object.entries(patch)) {
+    const replacement = key === "isSignedIn" ? false : hostedFreeValue(key, value);
+    if (replacement === value) continue;
+    cleaned ??= { ...patch } as Record<string, unknown>;
+    cleaned[key] = replacement;
+  }
+  return (cleaned ?? patch) as T;
+}
+
+// Applied to the finished store rather than wrapped around its creator. Inside
+// the creator only setIsSignedIn writes one of these keys through the creator's
+// own `set`, and it pins the value itself.
+function guardSettingsWrites(store: typeof useSettingsStore): void {
+  const setState = store.setState;
+  store.setState = ((partial, replace) =>
+    setState(
+      typeof partial === "function"
+        ? (state) => withoutRetiredHostedMode(partial(state))
+        : withoutRetiredHostedMode(partial),
+      replace as false
+    )) as typeof setState;
+  store.setState(store.getState());
+}
+
+function retireHostedSelections(): string[] {
+  if (!isBrowser) return [];
+  const rewritten: string[] = [];
+  const write = (key: string, value: string) => {
+    if (localStorage.getItem(key) === value) return;
+    localStorage.setItem(key, value);
+    rewritten.push(key);
+  };
+
+  if (localStorage.getItem("isSignedIn") === "true") write("isSignedIn", "false");
+  if (localStorage.getItem("agentName") === "OpenWhispr") write("agentName", "Voice Desk");
+
+  // Read before dictation is rewritten: an inheriting scope routed on these.
+  const dictationCloudMode = localStorage.getItem("cloudTranscriptionMode");
+  const dictationProvider = localStorage.getItem("cloudTranscriptionProvider");
+
+  for (const keys of TRANSCRIPTION_SCOPE_STORAGE_KEYS) {
+    const ownCloudMode = localStorage.getItem(keys.cloudMode);
+    const ownProvider = localStorage.getItem(keys.provider);
+    const cloudMode = ownCloudMode || (keys.inheritsDictation ? dictationCloudMode : null);
+    const provider =
+      [ownProvider, keys.inheritsDictation ? dictationProvider : null].find(
+        (id) => id && id !== RETIRED_HOSTED_MODE
+      ) ?? null;
+
+    if (ownProvider === RETIRED_HOSTED_MODE) {
+      write(keys.provider, RETIRED_HOSTED_REPLACEMENTS[keys.provider]);
+    }
+    if (ownCloudMode === RETIRED_HOSTED_MODE) {
+      write(keys.cloudMode, "byok");
+    }
+
+    // A mode that was never hosted already names the route its picker shows.
+    const mode = localStorage.getItem(keys.mode);
+    if (mode !== RETIRED_HOSTED_MODE) continue;
+
+    if (localStorage.getItem(keys.useLocal) !== "true" && cloudMode === "byok") {
+      write(keys.mode, deriveTranscriptionMode(false, "byok", provider));
+    } else {
+      write(keys.mode, "local");
+      write(keys.useLocal, "true");
+    }
+  }
+
+  // Declared fallback-first, so a scope that follows another finds it settled.
+  for (const definition of Object.values<InferenceScopeDefinition>(INFERENCE_SCOPES)) {
+    const { storeKeys } = definition;
+    const provider = localStorage.getItem(storeKeys.provider);
+    if (provider === RETIRED_HOSTED_MODE) write(storeKeys.provider, "");
+    if (storeKeys.cloudMode && localStorage.getItem(storeKeys.cloudMode) === RETIRED_HOSTED_MODE) {
+      write(storeKeys.cloudMode, "byok");
+    }
+    if (localStorage.getItem(storeKeys.mode) !== RETIRED_HOSTED_MODE) continue;
+
+    // A hosted mode that was not signed in ran on its fallback scope, so it keeps
+    // following that one. An optional override only ever offered its own key.
+    const followed =
+      !definition.optional && definition.fallbackScope
+        ? localStorage.getItem(
+            INFERENCE_SCOPES[definition.fallbackScope as InferenceScope].storeKeys.mode
+          )
+        : null;
+    write(
+      storeKeys.mode,
+      followed ||
+        (!definition.optional && provider && localLlmProviderIds.has(provider)
+          ? "local"
+          : "providers")
+    );
+  }
+
+  return rewritten;
+}
+
+const retiredHostedSelections = retireHostedSelections();
+if (retiredHostedSelections.length > 0) {
+  logger.info(
+    "Moved settings off the retired hosted mode",
+    { keys: retiredHostedSelections },
+    "settings"
+  );
+}
+
 export type SelfHostedSttHeader = { name: string; value: string };
 // Dictation, uploads, and meetings can each point to a self-hosted server (#2049).
 export type SelfHostedSttSurface = "dictation" | "upload" | "meeting";
@@ -1653,8 +1843,9 @@ export interface SettingsState
 
 function createStringSetter(key: string) {
   return (value: string) => {
-    if (isBrowser) localStorage.setItem(key, value);
-    useSettingsStore.setState({ [key]: value });
+    const stored = hostedFreeValue(key, value);
+    if (isBrowser) localStorage.setItem(key, stored);
+    useSettingsStore.setState({ [key]: stored });
   };
 }
 
@@ -1940,7 +2131,7 @@ registerSecretGetter("selfHostedSttHeaders", "selfHostedSttHeaders");
 export const MAX_TRANSLATION_TARGETS = 5;
 
 export const useSettingsStore = create<SettingsState>()((set, get) => ({
-  agentName: readString("agentName", "OpenWhispr").trim() || "OpenWhispr",
+  agentName: readString("agentName", "Voice Desk").trim() || "Voice Desk",
   uiLanguage: normalizeUiLanguage(
     isBrowser ? localStorage.getItem("uiLanguage") || i18n.language : null
   ),
@@ -1969,7 +2160,7 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   reasoningModelByProvider: readModelMemory("reasoningModelByProvider"),
   // Secrets aren't hydrated yet at construction; the BYOK default is set
   // post-hydration in initializeSettings.
-  cloudTranscriptionMode: readString("cloudTranscriptionMode", "openwhispr"),
+  cloudTranscriptionMode: readString("cloudTranscriptionMode", "byok"),
   cleanupCloudMode: readString("cleanupCloudMode", "openwhispr"),
   cleanupCloudBaseUrl: readString("cleanupCloudBaseUrl", API_ENDPOINTS.OPENAI_BASE),
   sarvamMode: resolveSarvamMode(readString("sarvamMode", "")),
@@ -2952,7 +3143,9 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
     if (isBrowser) localStorage.setItem("meetingDetectionIgnoredApps", JSON.stringify(apps));
     set({ meetingDetectionIgnoredApps: apps });
     if (isBrowser) {
-      void window.electronAPI?.syncNotificationPreferences?.({ meetingDetectionIgnoredApps: apps });
+      void window.electronAPI?.syncNotificationPreferences?.({
+        meetingDetectionIgnoredApps: apps,
+      });
     }
   },
   setAutoUpdatesEnabled: (enabled: boolean) => {
@@ -3070,9 +3263,10 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   setNoteFilesEnabled: createBooleanSetter("noteFilesEnabled"),
   setNoteFilesPath: createStringSetter("noteFilesPath"),
 
-  setIsSignedIn: (value: boolean) => {
-    if (isBrowser) localStorage.setItem("isSignedIn", String(value));
-    set({ isSignedIn: value });
+  // There is no account to sign in to — see "Retired hosted mode" above.
+  setIsSignedIn: () => {
+    if (isBrowser) localStorage.setItem("isSignedIn", "false");
+    set({ isSignedIn: false });
   },
 
   setChatAgentModel: createStringSetter("chatAgentModel"),
@@ -3281,6 +3475,8 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
       s.setChatAgentCloudMode(settings.chatAgentCloudMode);
   },
 }));
+
+guardSettingsWrites(useSettingsStore);
 
 // Choosing personal setup moves optional managed scopes to the member's own route.
 bindInferenceRouteSetupMode(
@@ -3586,13 +3782,14 @@ export function setResolvedLLMConfig(
       useSettingsStore.getState()[secretSetter](value as string);
       continue;
     }
+    const stored = hostedFreeValue(storeKey as string, value);
     if (isBrowser) {
       localStorage.setItem(
         storeKey as string,
-        typeof value === "boolean" ? String(value) : (value as string)
+        typeof stored === "boolean" ? String(stored) : (stored as string)
       );
     }
-    (updates as Record<string, unknown>)[storeKey as string] = value;
+    (updates as Record<string, unknown>)[storeKey as string] = stored;
   }
   if (Object.keys(updates).length > 0) useSettingsStore.setState(updates);
 }

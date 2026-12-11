@@ -21,7 +21,6 @@ import { CARD_SURFACE_CLASS } from "../ui/surfaces";
 import { GRADIENT_CIRCLE } from "../ui/gradientCircle";
 import { Toggle } from "../ui/toggle";
 import EmptyStateCard from "../ui/EmptyStateCard";
-import CreatorLinkField from "../CreatorLinkField";
 import { DropZone } from "../ui/DropZone";
 import { cn } from "../lib/utils";
 import {
@@ -49,7 +48,6 @@ import {
 } from "./shared";
 import { useAuth } from "../../hooks/useAuth";
 import { useUsage } from "../../hooks/useUsage";
-import { requestSignIn } from "../../utils/requestSignIn";
 import { describeProviderError } from "../../utils/describeProviderError";
 import {
   getAllReasoningModels,
@@ -363,11 +361,6 @@ export default function UploadAudioView({ onNoteCreated, onOpenSettings }: Uploa
   const uploadRestrictionId = useId();
   const uploadRestrictionDescription = uploadFeatureAllowed ? undefined : uploadRestrictionId;
 
-  const setUploadTranscriptionMode = useSettingsStore((s) => s.setUploadTranscriptionMode);
-  const setUploadCloudTranscriptionMode = useSettingsStore(
-    (s) => s.setUploadCloudTranscriptionMode
-  );
-  const setUploadUseLocalWhisper = useSettingsStore((s) => s.setUploadUseLocalWhisper);
 
   const cortiClientId = useSettingsStore((s) => s.cortiClientId);
   const cortiClientSecret = useSettingsStore((s) => s.cortiClientSecret);
@@ -426,7 +419,6 @@ export default function UploadAudioView({ onNoteCreated, onOpenSettings }: Uploa
   const byokMaxFileSizeMb = Math.floor(byokMaxFileSize / (1024 * 1024));
   let fileTooLarge = false;
   let requiresUpgrade = false;
-  let requiresAccount = false;
   let byokTooLarge = false;
   let isLargeFile = false;
 
@@ -438,9 +430,6 @@ export default function UploadAudioView({ onNoteCreated, onOpenSettings }: Uploa
       // uploads go out in pieces far under their per-request caps
     } else if (isByok) {
       byokTooLarge = file.sizeBytes > byokMaxFileSize;
-      if (byokTooLarge && !isSignedIn) {
-        requiresAccount = true;
-      }
     } else {
       // Cloud (OpenWhispr) — user is always signed in here
       fileTooLarge = file.sizeBytes > CLOUD_PRO_MAX_FILE_SIZE;
@@ -1151,12 +1140,6 @@ export default function UploadAudioView({ onNoteCreated, onOpenSettings }: Uploa
     }
   };
 
-  const switchToCloud = () => {
-    setUploadTranscriptionMode("openwhispr");
-    setUploadCloudTranscriptionMode("openwhispr");
-    setUploadUseLocalWhisper(false);
-  };
-
   const getTranscribingLabel = (): string => {
     if (managed.kind === "managed")
       return t("notes.upload.transcribingProvider", {
@@ -1372,11 +1355,6 @@ export default function UploadAudioView({ onNoteCreated, onOpenSettings }: Uploa
             isOpenWhisprCloud={isOpenWhisprCloud}
             byokTooLarge={byokTooLarge}
             byokMaxFileSizeMb={byokMaxFileSizeMb}
-            requiresAccount={requiresAccount}
-            isProUser={!!isProUser}
-            onUpgrade={() => usage?.openCheckout()}
-            onCreateAccount={requestSignIn}
-            onSwitchToCloud={switchToCloud}
             onOpenSettings={onOpenSettings}
           />
         )}
@@ -1714,11 +1692,6 @@ interface SelectedViewProps {
   isOpenWhisprCloud: boolean;
   byokTooLarge: boolean;
   byokMaxFileSizeMb: number;
-  requiresAccount: boolean;
-  isProUser: boolean;
-  onUpgrade: () => void;
-  onCreateAccount: () => void;
-  onSwitchToCloud: () => void;
   onOpenSettings?: (section: string) => void;
 }
 
@@ -1735,11 +1708,6 @@ function SelectedView({
   isOpenWhisprCloud,
   byokTooLarge,
   byokMaxFileSizeMb,
-  requiresAccount,
-  isProUser,
-  onUpgrade,
-  onCreateAccount,
-  onSwitchToCloud,
   onOpenSettings,
 }: SelectedViewProps) {
   const canTranscribe = !fileTooLarge && !requiresUpgrade && !byokTooLarge;
@@ -1791,16 +1759,6 @@ function SelectedView({
           <p className="text-[13px] leading-relaxed text-primary/80">
             {t("notes.upload.byokTooLarge", { size: byokMaxFileSizeMb })}
           </p>
-          <p className="mt-1.5 text-[13px] leading-relaxed text-secondary">
-            {t("notes.upload.byokTooLargeDetail", { size: byokMaxFileSizeMb })}
-          </p>
-          <p className="mt-1.5 text-[13px] font-medium leading-relaxed text-primary">
-            {requiresAccount
-              ? t("notes.upload.byokTooLargeNeedsAccount")
-              : isProUser
-                ? t("notes.upload.switchToCloudForLargeFiles")
-                : t("notes.upload.byokTooLargeNeedsUpgrade")}
-          </p>
         </div>
       )}
 
@@ -1818,40 +1776,7 @@ function SelectedView({
         <p className="text-center text-[13px] text-secondary">{t("notes.upload.largeFileNote")}</p>
       )}
 
-      {(requiresUpgrade || (byokTooLarge && !requiresAccount && !isProUser)) && (
-        <div className="w-full max-w-sm">
-          <CreatorLinkField />
-        </div>
-      )}
-
       <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-        {/* BYOK too large — not signed in: Create Account */}
-        {byokTooLarge && requiresAccount && (
-          <Button onClick={onCreateAccount} className={PRIMARY_ACTION_CLASS}>
-            {t("notes.upload.createAccount")}
-          </Button>
-        )}
-
-        {/* BYOK too large — signed in, Pro: Switch to Cloud */}
-        {byokTooLarge && !requiresAccount && isProUser && (
-          <Button onClick={onSwitchToCloud} className={PRIMARY_ACTION_CLASS}>
-            {t("notes.upload.switchToCloud")}
-          </Button>
-        )}
-
-        {/* BYOK too large — signed in, Free: Upgrade */}
-        {byokTooLarge && !requiresAccount && !isProUser && (
-          <Button onClick={onUpgrade} className={PRIMARY_ACTION_CLASS}>
-            {t("notes.upload.upgrade")}
-          </Button>
-        )}
-
-        {/* Cloud requires upgrade */}
-        {!byokTooLarge && requiresUpgrade && (
-          <Button onClick={onUpgrade} className={PRIMARY_ACTION_CLASS}>
-            {t("notes.upload.upgrade")}
-          </Button>
-        )}
 
         {/* Normal: can transcribe */}
         {canTranscribe && (

@@ -7,12 +7,8 @@ import {
   GalleryVerticalEnd,
   KeyRound,
   Laptop,
-  MonitorSmartphone,
   Server,
-  ShieldCheck,
-  WandSparkles,
   WifiOff,
-  Zap,
 } from "../icons";
 import { useTranslation } from "react-i18next";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog";
@@ -25,7 +21,6 @@ import {
 } from "../../models/ModelRegistry";
 import type { OnboardingSetupMode } from "./flow";
 import { getOnboardingSetupAvailability, hasAvailableOnboardingSetup } from "./setupEligibility";
-import { BrandMark } from "./OnboardingShell";
 import { LocalModelPolicyNotice } from "../ui/LocalModelPolicyNotice";
 import { LOCAL_ASR_ORGANIZATIONS } from "../../helpers/localASROrganization";
 import { getProviderIcon, isMonochromeProvider } from "@/utils/providerIcons";
@@ -38,7 +33,6 @@ type SetupMode = Exclude<OnboardingSetupMode, null>;
 const DEFAULT_LOCAL_SPACE_GB = 2;
 
 interface SetupChoiceStepProps {
-  isSignedIn: boolean;
   agentAllowed: boolean;
   /**
    * Free space the local setup needs at least, in whole GB: dictation alone (the
@@ -46,7 +40,6 @@ interface SetupChoiceStepProps {
    */
   localSpaceGb?: number;
   onSelect: (mode: SetupMode, options?: { selfHosted?: boolean }) => void;
-  onRequestAuthentication: () => void;
 }
 
 interface MoreSetupOption {
@@ -56,29 +49,18 @@ interface MoreSetupOption {
   description: string;
 }
 
-// Figma "Frame 49"–"Frame 52": row, gap 8, a 14px mark beside 14/140% body.
-// The mark is tertiary grey on the self-serve cards and the brand accent on the
-// cloud card, which is the only visual weighting between them.
+// Figma "Frame 49"–"Frame 52": row, gap 8, a 14px tertiary-grey mark beside
+// 14/140% body.
 //
 // strokeWidth stays at the icon set's default 2 rather than the 1.16667 the
 // export shows. Both describe the same line: Figma exports these at viewBox
 // 0 0 14 14, so its 1.16667 is already in 14px space, while the icons draw in a
 // 24 viewBox scaled down to 14 — 2 x (14/24) = 1.1667 device px, exactly the
 // spec. Passing 1.167 here applies the scale twice and renders a 0.68px hairline.
-function Feature({
-  icon: Icon,
-  accent = false,
-  children,
-}: {
-  icon: typeof Zap;
-  accent?: boolean;
-  children: string;
-}) {
+function Feature({ icon: Icon, children }: { icon: typeof Laptop; children: string }) {
   return (
     <li className="flex items-center gap-1.5 text-xs leading-[1.4] text-[var(--onboarding-text-primary)]">
-      <Icon
-        className={`size-3 shrink-0 ${accent ? "text-[var(--onboarding-accent)]" : "text-[var(--onboarding-text-tertiary)]"}`}
-      />
+      <Icon className="size-3 shrink-0 text-[var(--onboarding-text-tertiary)]" />
       {children}
     </li>
   );
@@ -93,25 +75,13 @@ function SetupCard({ children }: { children: React.ReactNode }) {
   );
 }
 
-// Figma "Frame 25": pad 8 20, radius 38, 14/140% medium. Brand fill or stroke.
-function CardAction({
-  brand = false,
-  onClick,
-  children,
-}: {
-  brand?: boolean;
-  onClick: () => void;
-  children: string;
-}) {
+// Figma "Frame 25": pad 8 20, radius 38, 14/140% medium, stroked.
+function CardAction({ onClick, children }: { onClick: () => void; children: string }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`onboarding-pressable relative z-10 w-full rounded-[38px] px-4 py-1.5 text-xs font-medium leading-[1.4] ${
-        brand
-          ? "bg-[var(--onboarding-accent)] text-[var(--onboarding-accent-foreground)] hover:brightness-95"
-          : "border border-[var(--onboarding-control-border)] text-[var(--onboarding-text-primary)] hover:bg-[var(--onboarding-surface-hover)]"
-      }`}
+      className="onboarding-pressable relative z-10 w-full rounded-[38px] border border-[var(--onboarding-control-border)] px-4 py-1.5 text-xs font-medium leading-[1.4] text-[var(--onboarding-text-primary)] hover:bg-[var(--onboarding-surface-hover)]"
     >
       {children}
     </button>
@@ -119,11 +89,9 @@ function CardAction({
 }
 
 export default function SetupChoiceStep({
-  isSignedIn,
   agentAllowed,
   localSpaceGb = DEFAULT_LOCAL_SPACE_GB,
   onSelect,
-  onRequestAuthentication,
 }: SetupChoiceStepProps) {
   useRegistryVersion();
   const { t } = useTranslation();
@@ -155,18 +123,8 @@ export default function SetupChoiceStep({
       ...(parakeetUnsupported ? [] : Object.keys(getParakeetModels())),
     ].map((id) => ({ id })),
   });
-  const {
-    cloud: cloudAllowed,
-    local: localAllowed,
-    byok: byokAllowed,
-    selfHosted: selfHostedAllowed,
-  } = availability;
+  const { local: localAllowed, byok: byokAllowed, selfHosted: selfHostedAllowed } = availability;
   const moreOptionsAllowed = byokAllowed || selfHostedAllowed;
-
-  const chooseCloud = () => {
-    if (isSignedIn) onSelect("cloud");
-    else onRequestAuthentication();
-  };
 
   const moreSetupOptions: MoreSetupOption[] = [];
   if (byokAllowed) {
@@ -283,62 +241,6 @@ export default function SetupChoiceStep({
                 big it is before anything starts. */}
             <CardAction onClick={() => onSelect("local")}>
               {t("onboarding.rehaul.setupChoice.local.download")}
-            </CardAction>
-          </SetupCard>
-        )}
-
-        {cloudAllowed && (
-          <SetupCard>
-            {/* "Vector 1": a 343x183 wash pinned to the bottom of the cloud card.
-                Approximated with a gradient — the Figma vector was not exported. */}
-            <div
-              className="pointer-events-none absolute inset-x-0 bottom-0 h-[183px] bg-gradient-to-t from-[color-mix(in_srgb,var(--onboarding-accent)_12%,transparent)] to-transparent"
-              aria-hidden="true"
-            />
-            <div className="relative z-10 flex flex-col gap-4">
-              <div className="flex items-center justify-between">
-                {/* Frame 48: 40px mark on the brand gradient. */}
-                <span className="flex size-9 items-center justify-center rounded-full bg-gradient-to-b from-[#4079ed] to-[#244587] text-white">
-                  <BrandMark className="size-6" />
-                </span>
-                {/* Frame 49: the "Recommended" chip. Figma has white text on a
-                    glass fill over the card's background artwork ("Vector 1",
-                    which was not exported) — on plain white that would be
-                    invisible, so it takes the brand fill until the art lands. */}
-                <span className="rounded-[47px] bg-[var(--onboarding-accent)] px-[9px] py-1 text-[10px] leading-[1.4] text-[var(--onboarding-accent-foreground)]">
-                  {t("common.recommended")}
-                </span>
-              </div>
-
-              <div className="flex flex-col gap-4">
-                <div className="flex flex-col gap-1.5">
-                  <h2 className="onboarding-card-title text-[var(--onboarding-text-primary)]">
-                    {t("onboarding.rehaul.setupChoice.cloud.title")}
-                  </h2>
-                  <p className="text-sm leading-[1.4] text-[var(--onboarding-text-secondary)]">
-                    {t("onboarding.rehaul.setupChoice.cloud.description")}
-                  </p>
-                </div>
-                <ul className="flex flex-col gap-2">
-                  <Feature icon={Zap} accent>
-                    {t("onboarding.rehaul.setupChoice.cloud.features.fast")}
-                  </Feature>
-                  <Feature icon={ShieldCheck} accent>
-                    {t("onboarding.rehaul.setupChoice.cloud.features.privacy")}
-                  </Feature>
-                  <Feature icon={MonitorSmartphone} accent>
-                    {t("onboarding.rehaul.setupChoice.cloud.features.sync")}
-                  </Feature>
-                  <Feature icon={WandSparkles} accent>
-                    {t("onboarding.rehaul.setupChoice.cloud.features.features")}
-                  </Feature>
-                </ul>
-              </div>
-            </div>
-            <CardAction brand onClick={chooseCloud}>
-              {isSignedIn
-                ? t("onboarding.rehaul.setupChoice.cloud.continue")
-                : t("onboarding.rehaul.setupChoice.cloud.signIn")}
             </CardAction>
           </SetupCard>
         )}

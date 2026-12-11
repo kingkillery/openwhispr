@@ -4,15 +4,10 @@ import { Plus } from "./icons";
 import { Button } from "./ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { useSettingsStore } from "../stores/settingsStore";
-import { ensureConnectorStatus, useConnectorStatusStore } from "../stores/connectorStatusStore";
-import { useConnectorAccess } from "../hooks/useConnectorAccess";
 import { useApiAccessRestriction } from "../hooks/usePolicy";
 import { usePolicyStore } from "../stores/policyStore";
 import { isPolicyActionAllowed } from "../stores/policyRules";
 import ApiKeysSection from "./ApiKeysSection";
-import { ConnectorsSection } from "./ConnectorsSection";
-import { BetaBadge } from "./connectors/BetaBadge";
-import { CONNECTOR_ROWS } from "./connectors/connectorRows";
 import { IntegrationsNav } from "./integrations/IntegrationsNav";
 import { IntegrationsPane, UpsellBar } from "./integrations/IntegrationsPane";
 import { CalendarsPane } from "./integrations/CalendarsPane";
@@ -54,16 +49,8 @@ export default function IntegrationsView({
 }: IntegrationsViewProps): ReactElement {
   const { t } = useTranslation();
   const isMac = window.electronAPI?.getPlatform?.() === "darwin";
-  const connectorAccess = useConnectorAccess();
   const apiRestriction = useApiAccessRestriction();
   const policyActionsAllowed = usePolicyStore(isPolicyActionAllowed);
-  const readyConnectors = useConnectorStatusStore(
-    (state) =>
-      CONNECTOR_ROWS.filter((row) => {
-        const status = state.statuses[row.id];
-        return status?.connected && !status.needsReconnect;
-      }).length
-  );
   const connectedCalendars = useSettingsStore(
     (state) =>
       [
@@ -85,11 +72,6 @@ export default function IntegrationsView({
   const paneElements = useRef<Partial<Record<IntegrationsSection, HTMLDivElement | null>>>({});
   const focusOpenedSection = useRef(false);
 
-  // The nav counts connected logins on every section, not only once Connectors has mounted.
-  useEffect(() => {
-    void ensureConnectorStatus();
-  }, []);
-
   useEffect(() => {
     if (scroller.current) scroller.current.scrollTop = 0;
     if (!focusOpenedSection.current) return;
@@ -110,7 +92,6 @@ export default function IntegrationsView({
       sectionMeta(id, {
         isPaid,
         apiAccessRestricted: apiRestriction !== null,
-        connectors: { ...connectorAccess, ready: readyConnectors },
         connectedCalendars,
       }),
     ])
@@ -118,15 +99,6 @@ export default function IntegrationsView({
   const titleOf = (id: IntegrationsSection): string => t(`integrations.nav.sections.${id}`);
 
   const panes: Record<IntegrationsSection, ReactNode> = {
-    connectors: (
-      <IntegrationsPane
-        title={titleOf("connectors")}
-        titleBadge={<BetaBadge />}
-        description={t("integrations.connectors.description")}
-      >
-        <ConnectorsSection onUpgrade={onUpgrade} />
-      </IntegrationsPane>
-    ),
     skills: (
       <SkillsPane
         title={titleOf("skills")}

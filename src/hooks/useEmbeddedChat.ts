@@ -115,14 +115,12 @@ export function useEmbeddedChat({
     [noteCalendarEventId, noteId, noteOwnedByUser, noteParticipants, selfEmail]
   );
 
-  // A meeting note's chat drafts follow-ups to its attendees, so it offers
-  // the connector tools (still subject to plan, sign-in and policy). Its cards also ask before
-  // the assistant writes a note other people read, such as a teamspace note this chat is on.
+  // The note's chat asks on a card before the assistant writes a note other
+  // people read, such as a teamspace note this chat is on.
   const streaming = useChatStreaming({
     setMessages: persistence.setMessages,
     openNote,
     openNoteId: noteId,
-    allowConnectors: true,
     allowNoteApprovals: true,
     noteMeeting,
     onStreamComplete: persistence.saveAssistantMessage,

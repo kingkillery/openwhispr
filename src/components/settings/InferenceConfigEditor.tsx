@@ -98,14 +98,6 @@ export default function InferenceConfigEditor({
     (
       [
         {
-          id: "openwhispr",
-          label: t("settingsPage.aiModels.modes.openwhispr"),
-          description: t("settingsPage.aiModels.modes.openwhisprDesc"),
-          icon: <Cloud className="w-4 h-4" />,
-          disabled: !isSignedIn,
-          signInRequired: !isSignedIn,
-        },
-        {
           id: "providers",
           label: t("settingsPage.aiModels.modes.providers"),
           description: t("settingsPage.aiModels.modes.providersDesc"),

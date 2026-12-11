@@ -41,7 +41,7 @@ const { resolveMeetingLocalModel } = require("./meetingTranscriptionRouting");
 const { broadcastToWindows } = require("./windowBroadcast");
 const { isFromWindow } = require("./ipcSender");
 const { openExternalUrl } = require("./externalUrlOpener");
-const { hasLinuxMailtoHandler } = require("./connectors/emailConnector");
+const { hasLinuxMailtoHandler } = require("./linuxMailtoHandler");
 const { PRIVACY_SETTINGS_URL, usesAppControlPicker } = require("./macAppControl");
 const { resolveFailedGpuBackends } = require("./whisper");
 const { WHISPER_GPU_FAILURE_REASON_KEYS } = require("./whisperGpuFailureReason");
@@ -120,7 +120,6 @@ const {
   UPGRADE_PROMPT_TARGET,
 } = require("./settingsTargets");
 const {
-  registerConnectorIpc,
   createConnectorPolicyResolver,
   createConnectorAuthLookup,
   POLICY_TIMEOUT_MS,
@@ -157,7 +156,7 @@ function createDesktopActionPolicyAdapter({ getCurrent, getAppVersion, subscribe
     },
   };
 }
-const { createNoteAttendeesLookup, searchContacts } = require("./connectors/contactSearch");
+const { searchContacts } = require("./connectors/contactSearch");
 // The renderer's ModelRegistry is not main-loadable; the route resolver only
 // needs {id, baseUrl} per provider.
 const transcriptionProviderBaseUrls = () => modelRegistryData.transcriptionProviders;
@@ -1084,7 +1083,6 @@ class IPCHandlers {
     this.whisperCudaManager = managers.whisperCudaManager;
     this.whisperVulkanManager = managers.whisperVulkanManager;
     this.googleCalendarManager = managers.googleCalendarManager;
-    this.connectorManager = managers.connectorManager;
     this.microsoftCalendarManager = managers.microsoftCalendarManager;
     this.appleCalendarManager = managers.appleCalendarManager;
     this.meetingDetectionEngine = managers.meetingDetectionEngine;
@@ -1470,8 +1468,6 @@ class IPCHandlers {
       broadcastToWindows("active-account-scope-changed", null);
       this._broadcastDatabaseAccountScope();
       if (scopeChanged) this._broadcastAccountScopedSettings();
-      // As set-active-account-scope does: a connect can't outlive its account.
-      this.connectorManager?.accountChanged();
       if (scopeChanged) this._calendarAccountsChanged();
     }
     this.updateManager?.invalidatePolicy();
@@ -1484,8 +1480,6 @@ class IPCHandlers {
       generation,
       hasToken: Boolean(token),
     });
-    // A sign-out or another account changes whose login shows.
-    void this.connectorManager?.notifyStatusChanged();
   }
 
   // A failed claim leaves the notes where they were, visible signed out, and
@@ -2985,9 +2979,6 @@ class IPCHandlers {
     ipcMain.on("agent-window-ready", (event) => this.windowManager.agentWindow?.markReady(event));
     ipcMain.on("agent-window-drag", (event, dragging) =>
       this.windowManager.agentWindow?.setDragging(event, dragging)
-    );
-    ipcMain.on("agent-window-request-started", (event) =>
-      this.windowManager.agentWindow?.requestStarted(event)
     );
     ipcMain.handle(
       "agent-window-set-layout",
@@ -4575,9 +4566,7 @@ class IPCHandlers {
       );
       this._broadcastDatabaseAccountScope();
       if (accountChanged) this._broadcastAccountScopedSettings();
-      this.connectorManager?.accountChanged();
       this._calendarAccountsChanged({ retryOnly: !accountChanged && !calendarLoginsClaimed });
-      void this.connectorManager?.notifyStatusChanged();
       void this.metaActivation?.flush();
       void this.productEvents?.flush();
       return { success: true };
@@ -4641,15 +4630,6 @@ class IPCHandlers {
             await this.googleCalendarManager?.revokeTokens(accountId);
             fence.assertCurrent();
           }
-          // Best effort; each revoke has a 5s deadline (connectorManager.js).
-          // Erasing the device takes the calendar logins with it, so a grant
-          // Gmail shares with a calendar is revoked too: cleanup-app runs
-          // after this and finds no Gmail login left to revoke.
-          await this.connectorManager?.disconnectAll(
-            { erasingDevice: options?.erasingDevice === true },
-            accountId
-          );
-          fence.assertCurrent();
           const snapshots = this._captureMirrorDeletionNotes({
             account_id: accountId,
             remoteDeletionConfirmed,
@@ -6931,19 +6911,6 @@ class IPCHandlers {
         errors.push(`GCal revoke: ${e.message}`);
       }
 
-      // Revoke every connector login stored on this device (Slack, Gmail) at
-      // its provider, for every account: Settings signs out before this
-      // runs, so there may be no signed-in account left. It must run before
-      // the connectors directory is deleted below. Best effort: the revokes
-      // run in parallel under a 5 s deadline and never block the reset.
-      try {
-        await this.connectorManager?.revokeAllStored();
-      } catch (e) {
-        const { describeError } = require("./connectors/errorSummary");
-        const { errorName, errorCode } = describeError(e);
-        errors.push(`Connector revoke: ${errorCode ?? errorName}`);
-      }
-
       try {
         this.metaActivation?.dispose();
         this.metaActivation = null;
@@ -7083,9 +7050,10 @@ class IPCHandlers {
       } catch (error) {
         errors.push(`Enterprise audio credentials: ${error.message}`);
       }
-      // "connectors" holds encrypted connector logins (Slack, Gmail), all
-      // revoked above. "skills" holds the user's assistant skills, and
-      // "skill-versions" the copies Undo restores.
+      // "connectors" may still hold encrypted logins from a build that had
+      // connectors; nothing reads them now, so they go with everything else.
+      // "skills" holds the user's assistant skills, and "skill-versions" the
+      // copies Undo restores.
       for (const directoryName of ["bin", "llama-cpp", "connectors", "skills", "skill-versions"]) {
         try {
           fs.rmSync(path.join(app.getPath("userData"), directoryName), {
@@ -9520,28 +9488,10 @@ class IPCHandlers {
       return oauthDeepLinkGuard.beginSignIn();
     });
 
-    // In production, VITE_* env vars aren't available in the main process because
-    // Vite only inlines them into the renderer bundle at build time. Load the
-    // runtime-env.json that the Vite build writes to src/dist/ as a fallback.
-    const runtimeEnv = (() => {
-      const fs = require("fs");
-      const envPath = path.join(__dirname, "..", "dist", "runtime-env.json");
-      try {
-        if (fs.existsSync(envPath)) return JSON.parse(fs.readFileSync(envPath, "utf8"));
-      } catch {}
-      return {};
-    })();
-
-    const getApiUrl = () =>
-      process.env.OPENWHISPR_API_URL ||
-      process.env.VITE_OPENWHISPR_API_URL ||
-      runtimeEnv.VITE_OPENWHISPR_API_URL ||
-      "";
-
-    // Every main-process auth request (owner check, cookies, the control plane a
-    // managed device still reaches) goes to the server the renderer signed in with.
-    const getRendererAuthUrl = () =>
-      getRendererAuthUrlFor({ appRoot: path.join(__dirname, "..", "..") });
+    // This build has no product-hosted inference or account service. The local,
+    // self-hosted, calendar, and provider-key clients use separate endpoints.
+    const getApiUrl = () => "";
+    const getRendererAuthUrl = () => "";
 
     const getSessionCookiesFromWindow = async (win) => {
       const scopedUrls = [getRendererAuthUrl(), getApiUrl()].filter(Boolean);
@@ -9614,6 +9564,12 @@ class IPCHandlers {
     const controlOrigins = () =>
       [getApiUrl(), getRendererAuthUrl()].filter(Boolean).map((url) => new URL(url).origin);
     const networkAllowed = (url) => {
+      try {
+        const host = new URL(url).hostname.toLowerCase().replace(/\.$/, "");
+        if (host === "openwhispr.com" || host.endsWith(".openwhispr.com")) return false;
+      } catch {
+        return false;
+      }
       const authUrl = getRendererAuthUrl();
       return devicePolicyNetworkAllowed(
         this.effectivePolicyManager.getCurrent(),
@@ -10356,44 +10312,6 @@ class IPCHandlers {
         agentWindowManager: this.windowManager.agentWindow,
         ompkSidecarClient: this.windowManager.ompkSidecarClient,
         getSettingsWindow: () => this.windowManager.controlPanelWindow,
-      });
-    }
-    if (this.connectorManager) {
-      registerConnectorIpc({
-        ipcMain,
-        manager: this.connectorManager,
-        getPolicyState: createConnectorPolicyResolver({
-          getAuthHeader: createConnectorAuthLookup({
-            hasBearerToken: () => Boolean(tokenStore.get()),
-            windowFor: (event) => BrowserWindow.fromWebContents(event.sender),
-            authHeaderFor: getAuthHeaderFromWindow,
-          }),
-          getPolicy: (options) =>
-            this.effectivePolicyManager.getPolicy({ ...options, accountId: getScope().accountId }),
-          peekPolicy: (options) =>
-            this.effectivePolicyManager.peekPolicy({ ...options, accountId: getScope().accountId }),
-          getAuthGeneration: () => tokenStore.getState().generation,
-        }),
-        // The account bound to the credential in use, the same binding
-        // get-active-account-scope serves (not the separately synced
-        // database scope, which lags a sign-in or account switch).
-        getAccountScope: () =>
-          accountScopeBinding.resolveActiveAccountScope({
-            ...tokenStore.getState(),
-            binding: accountScopeBinding.read(),
-          }),
-        getSlackWindowTitle: (event) =>
-          this.windowManager?.agentWindow?.slackWindowTitle(event) ?? null,
-        findContacts: (query) =>
-          searchContacts(this.databaseManager.getContactLookupSources(), query),
-        noteAttendees: createNoteAttendeesLookup({
-          getContactLookupSources: () => this.databaseManager.getContactLookupSources(),
-          getCalendarEventById: (id) => this.databaseManager.getCalendarEventById(id),
-          getSpeakerMappings: (noteId) => this.databaseManager.getSpeakerMappings(noteId),
-          getSpeakerProfiles: () => this.databaseManager.getSpeakerProfiles(),
-          getGmailAddress: async () =>
-            (await this.connectorManager.connectorStatus("gmail"))?.accountLabel ?? null,
-        }),
       });
     }
     registerSkillsIpc({

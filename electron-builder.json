@@ -5,9 +5,9 @@
   "extraMetadata": {
     "windowsTrayIdentity": true
   },
-  "productName": "OpenWhispr",
+  "productName": "Voice Desk",
   "protocols": {
-    "name": "OpenWhispr Protocol",
+    "name": "Voice Desk Protocol",
     "schemes": ["openwhispr"]
   },
   "directories": {
@@ -183,23 +183,17 @@
     "extendInfo": {
       "LSUIElement": false,
       "CFBundleIconName": "openwhispr",
-      "NSMicrophoneUsageDescription": "OpenWhispr uses the microphone to capture your voice for transcription.",
-      "NSAudioCaptureUsageDescription": "OpenWhispr uses system audio to capture other participants' audio from calls and meetings.",
-      "NSAccessibilityUsageDescription": "OpenWhispr needs accessibility permissions to paste transcribed text into other applications.",
-      "NSCalendarsUsageDescription": "OpenWhispr reads your calendar to detect upcoming meetings and link meeting notes to events.",
-      "NSCalendarsFullAccessUsageDescription": "OpenWhispr reads your calendar to detect upcoming meetings and link meeting notes to events."
+      "NSMicrophoneUsageDescription": "Voice Desk uses the microphone to capture your voice for transcription.",
+      "NSAudioCaptureUsageDescription": "Voice Desk uses system audio to capture other participants' audio from calls and meetings.",
+      "NSAccessibilityUsageDescription": "Voice Desk needs accessibility permissions to paste transcribed text into other applications.",
+      "NSCalendarsUsageDescription": "Voice Desk reads your calendar to detect upcoming meetings and link meeting notes to events.",
+      "NSCalendarsFullAccessUsageDescription": "Voice Desk reads your calendar to detect upcoming meetings and link meeting notes to events."
     }
   },
   "win": {
     "target": ["nsis"],
     "icon": "src/assets/icon.ico",
-    "forceCodeSigning": true,
-    "azureSignOptions": {
-      "endpoint": "https://eus.codesigning.azure.net/",
-      "certificateProfileName": "openwhispr-release",
-      "codeSigningAccountName": "OpenWhispr",
-      "publisherName": "CN=Gizmo Labs Inc., O=Gizmo Labs Inc., L=Wilmington, S=Delaware, C=US"
-    }
+    "forceCodeSigning": false
   },
   "linux": {
     "target": ["AppImage", "deb", "rpm", "tar.gz"],
@@ -275,18 +269,12 @@
     "include": "resources/nsis/installer.nsh"
   },
   "dmg": {
-    "title": "OpenWhispr",
+    "title": "Voice Desk",
     "icon": "src/assets/icon.icns",
     "window": {
       "width": 540,
       "height": 380
     }
   },
-  "publish": {
-    "provider": "github",
-    "owner": "OpenWhispr",
-    "repo": "openwhispr",
-    "private": false,
-    "releaseType": "draft"
-  }
+  "publish": null
 }

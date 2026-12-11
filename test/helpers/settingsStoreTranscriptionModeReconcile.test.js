@@ -8,7 +8,7 @@ const { createRendererServer, installBrowserGlobals } = require("../lib/renderer
 // `_providerSettingsMigrated: "1"` must be seeded: migrateProviderSettings() runs
 // first and would otherwise re-derive `transcriptionMode` from the very flag
 // under test.
-const MIGRATED = { _providerSettingsMigrated: "1" };
+const MIGRATED = { _providerSettingsMigrated: "1", _pkPreferredSetupSeeded_v4_msi1_voice: "true" };
 // The meeting and upload one-shot copies mirror the dictation keys once and then
 // latch, so seed them done except where a case is about that copy.
 const COPIES_DONE = { meetingFollowsTranscription: "false", uploadTranscriptionMigrated: "true" };
@@ -144,7 +144,7 @@ test("startup repairs transcription routing that disagrees with the selected mod
     assert.equal(storage.getItem("uploadUseLocalWhisper"), "true");
   });
 
-  await t.test("the local rule leaves the cloud mode alone", async () => {
+  await t.test("local routing is preserved while the retired hosted mode is cleared", async () => {
     await load({
       ...MIGRATED,
       ...COPIES_DONE,
@@ -153,11 +153,11 @@ test("startup repairs transcription routing that disagrees with the selected mod
       cloudTranscriptionMode: "openwhispr",
     });
     assert.equal(storage.getItem("useLocalWhisper"), "true", "repaired");
-    assert.equal(storage.getItem("cloudTranscriptionMode"), "openwhispr", "untouched");
+    assert.equal(storage.getItem("cloudTranscriptionMode"), "byok", "hosted choice retired");
   });
 
   for (const mode of ["openwhispr", "enterprise", "nonsense"]) {
-    await t.test(`a "${mode}" mode never triggers the cloud rule`, async () => {
+    await t.test(`a "${mode}" selection cannot retain the retired hosted mode`, async () => {
       await load({
         ...MIGRATED,
         ...COPIES_DONE,
@@ -165,7 +165,7 @@ test("startup repairs transcription routing that disagrees with the selected mod
         useLocalWhisper: "false",
         cloudTranscriptionMode: "openwhispr",
       });
-      assert.equal(storage.getItem("cloudTranscriptionMode"), "openwhispr");
+      assert.equal(storage.getItem("cloudTranscriptionMode"), "byok");
     });
   }
 

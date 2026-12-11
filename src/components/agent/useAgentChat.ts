@@ -12,7 +12,7 @@ const conversationTitle = (text: string) => (text.length > 50 ? `${text.slice(0,
 
 /**
  * The agent window's running chat: the agent chat's persistence, streaming
- * and sender on the Voice Assistant scope, with connectors and interactions.
+ * and sender on the Voice Assistant scope, with interactions.
  * New chat, switching, forking and regenerating all end the running turn first,
  * since one stream runs per window.
  */
@@ -53,7 +53,6 @@ export function useAgentChat({
     setMessages: persistence.setMessages,
     inferenceScope: "dictationAgent",
     sourceNoteId: persistence.noteId ?? undefined,
-    allowConnectors: true,
     allowInteractions: true,
     allowNoteApprovals: true,
     skillsEnabled: true,

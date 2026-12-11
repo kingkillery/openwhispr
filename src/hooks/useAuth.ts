@@ -1,6 +1,5 @@
-import { startAffiliateAttribution } from "../stores/affiliateStore";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { authClient, getGracePeriodRemainingMs, isWithinGracePeriod } from "../lib/auth";
+import { getGracePeriodRemainingMs, isWithinGracePeriod } from "../lib/auth";
 import {
   accountScopeHasMandatoryReconciliation,
   accountScopeRequiresPurge,
@@ -98,15 +97,19 @@ async function refreshManagedEnterpriseIdentity(
   refresh(accountId, authGeneration);
 }
 
+// This build has no account service. Every consumer takes the lane a device
+// policy's "local only" already carves out — signed out and settled — and the
+// session is never asked for, so nothing here reaches a sign-in server.
+const ACCOUNT_SERVICE_AVAILABLE: boolean = false;
+
 export function useAuth() {
-  useEffect(startAffiliateAttribution, []);
-  const localOnly = useSyncExternalStore(
+  const policyLocalOnly = useSyncExternalStore(
     (listener) => usePolicyStore.subscribe?.(listener) ?? (() => {}),
     () => usePolicyStore.getState().localOnly === true,
     () => false
   );
-  const useSession = authClient?.useSession ?? useStaticSession;
-  const { data: ambientSession, isPending, error: sessionError, refetch } = useSession();
+  const localOnly = !ACCOUNT_SERVICE_AVAILABLE || policyLocalOnly;
+  const { data: ambientSession, isPending, error: sessionError, refetch } = useStaticSession();
   const accountRevision = useSyncExternalStore(
     subscribeAccountScope,
     getAccountScopeRevision,
@@ -344,12 +347,22 @@ export function useAuth() {
 
   return {
     isSignedIn: localOnly ? false : isSignedIn,
-    isGracePeriodOnly: gracePeriodActive,
+    isGracePeriodOnly: ACCOUNT_SERVICE_AVAILABLE && gracePeriodActive,
     isLoaded: localOnly || isLoaded,
-    session: sessionIsBound && accountScopePresentable ? ambientSession : null,
-    user: offlineAccount ? offlineAccount.profile : isSignedIn ? ambientUser : null,
+    session:
+      ACCOUNT_SERVICE_AVAILABLE && sessionIsBound && accountScopePresentable
+        ? ambientSession
+        : null,
+    user: !ACCOUNT_SERVICE_AVAILABLE
+      ? null
+      : offlineAccount
+        ? offlineAccount.profile
+        : isSignedIn
+          ? ambientUser
+          : null,
     // Shown without a validated session: account changes and sync are paused.
-    isOfflineAccount: offlineAccount != null || transientlyAuthenticated,
+    isOfflineAccount:
+      ACCOUNT_SERVICE_AVAILABLE && (offlineAccount != null || transientlyAuthenticated),
     refetch,
   };
 }

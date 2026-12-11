@@ -3,11 +3,9 @@ import { useTranslation } from "react-i18next";
 import App from "./App.jsx";
 import MeetingNotificationOverlay from "./components/MeetingNotificationOverlay.tsx";
 import { PermissionGuideOverlay } from "./components/onboarding/PermissionGuideOverlay";
-import ReauthenticationScreen from "./components/ReauthenticationScreen.tsx";
 import BackgroundModelDownloadTray from "./components/onboarding/BackgroundModelDownloadTray.tsx";
 import { SettingsHost } from "./components/SettingsHost.tsx";
 import {
-  createOnboardingSession,
   keepsOnboardingStepThroughPolicyRefetch,
   LEGACY_ONBOARDING_STEP_KEY,
   ONBOARDING_FLOW_VERSION,
@@ -98,7 +96,6 @@ function MainApp() {
   const { isSignedIn, isGracePeriodOnly, isLoaded: authLoaded } = useAuth();
   const policyStatus = usePolicyStore((state) => state.status);
   const localOnly = usePolicyStore((state) => state.localOnly);
-  const requireSignIn = usePolicyStore((state) => state.requireSignIn);
   const policyResolved =
     !isSignedIn ||
     policyStatus === "managed" ||
@@ -121,7 +118,6 @@ function MainApp() {
       policyAccountId,
       lastResolvedAccountId: lastResolvedPolicyAccount.current,
     });
-  const [needsReauth, setNeedsReauth] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [postOnboardingSettingsSection, setPostOnboardingSettingsSection] = useState(undefined);
 
@@ -183,19 +179,15 @@ function MainApp() {
 
     const resolved = localStorage.getItem("onboardingCompleted") === "true";
 
-    if (isControlPanel) {
-      if (!resolved) {
-        // Required sign-in mounts before the flow, but OAuth reloads still need its progress marker.
-        if (requireSignIn && !onboardingInProgress) {
-          localStorage.setItem(ONBOARDING_SESSION_KEY, JSON.stringify(createOnboardingSession()));
-        }
-        setShowOnboarding(true);
-      } else if (!isSignedIn && !localOnly && (requireSignIn || !authSkipped)) {
-        setNeedsReauth(true);
-      } else {
-        setNeedsReauth(false);
-      }
+    if (resolved && !authSkipped) {
+      // There is no account to sign back in to, so a profile that finished
+      // onboarding signed in carries on as the guest it now is. These are the
+      // flags "continue without an account" wrote.
+      localStorage.setItem("authenticationSkipped", "true");
+      localStorage.setItem("skipAuth", "true");
     }
+
+    if (isControlPanel && !resolved) setShowOnboarding(true);
 
     if (isDictationPanel && !resolved) {
       // Keep the dictation overlay hidden during onboarding — OnboardingFlow
@@ -204,15 +196,7 @@ function MainApp() {
     }
 
     setIsLoading(false);
-  }, [
-    authLoaded,
-    isControlPanel,
-    isDictationPanel,
-    isGracePeriodOnly,
-    isSignedIn,
-    localOnly,
-    requireSignIn,
-  ]);
+  }, [authLoaded, isControlPanel, isDictationPanel, isGracePeriodOnly, isSignedIn]);
 
   useEffect(() => {
     if (!isControlPanel || !authLoaded) return;
@@ -234,7 +218,7 @@ function MainApp() {
     isLoading,
     isWaitingForPolicyStart,
     showOnboarding,
-    needsReauth,
+    needsReauth: false,
   });
 
   useEffect(() => {
@@ -249,8 +233,7 @@ function MainApp() {
     if (isLoading || isWaitingForPolicyStart) return;
 
     const onboardingCompleted = localStorage.getItem("onboardingCompleted") === "true";
-    const normalAppVisible =
-      onboardingCompleted && (!isControlPanel || (!showOnboarding && !needsReauth));
+    const normalAppVisible = onboardingCompleted && (!isControlPanel || !showOnboarding);
     const authSkipped =
       localStorage.getItem("authenticationSkipped") === "true" ||
       localStorage.getItem("skipAuth") === "true";
@@ -275,7 +258,7 @@ function MainApp() {
     return () => {
       cancelled = true;
     };
-  }, [isControlPanel, isLoading, isSignedIn, isWaitingForPolicyStart, needsReauth, showOnboarding]);
+  }, [isControlPanel, isLoading, isSignedIn, isWaitingForPolicyStart, showOnboarding]);
 
   const handleOnboardingComplete = (options) => {
     if (options?.openSettings) {
@@ -298,29 +281,12 @@ function MainApp() {
     return <LoadingFallback />;
   }
 
-  if (isControlPanel && requireSignIn && !isSignedIn) {
-    return <ReauthenticationScreen requiredByDevice onAuthComplete={() => setNeedsReauth(false)} />;
-  }
-
   if (isControlPanel && showOnboarding) {
     return (
       <Suspense fallback={<LoadingFallback />}>
         <OnboardingFlow onComplete={handleOnboardingComplete} />
         <BackgroundModelDownloadTray placement="onboarding" />
       </Suspense>
-    );
-  }
-
-  if (isControlPanel && needsReauth) {
-    return (
-      <ReauthenticationScreen
-        onContinueWithoutAccount={() => {
-          localStorage.setItem("authenticationSkipped", "true");
-          localStorage.setItem("skipAuth", "true");
-          setNeedsReauth(false);
-        }}
-        onAuthComplete={() => setNeedsReauth(false)}
-      />
     );
   }
 
@@ -346,7 +312,7 @@ function LoadingFallback({ message, error = false, action }) {
         <svg
           viewBox="0 0 1024 1024"
           className="w-12 h-12 drop-shadow-[0_2px_8px_rgba(37,99,235,0.18)] dark:drop-shadow-[0_2px_12px_rgba(100,149,237,0.25)]"
-          aria-label="OpenWhispr"
+          aria-label="Voice Desk"
         >
           <rect width="1024" height="1024" rx="241" fill="#2056DF" />
           <circle cx="512" cy="512" r="314" fill="#2056DF" stroke="white" strokeWidth="74" />

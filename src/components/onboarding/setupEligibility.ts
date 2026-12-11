@@ -11,7 +11,6 @@ interface ProviderOption {
 }
 
 export interface OnboardingSetupAvailability {
-  cloud: boolean;
   local: boolean;
   byok: boolean;
   selfHosted: boolean;
@@ -42,9 +41,6 @@ export function getOnboardingSetupAvailability({
     isModeAllowedByPolicy(policy, "llm", "providers") &&
     filterByokProviderOptionsByPolicy(llmProviders, "llm", policy).length > 0;
 
-  const cloud =
-    isModeAllowedByPolicy(policy, "transcription", "openwhispr") &&
-    (!agentAllowed || isModeAllowedByPolicy(policy, "llm", "openwhispr"));
   // Only speech decides: the local assistant step is optional, and when AI text
   // is blocked it says so and offers Skip.
   const local =
@@ -58,7 +54,7 @@ export function getOnboardingSetupAvailability({
       (isModeAllowedByPolicy(policy, "llm", "self-hosted") &&
         isProviderAllowedByPolicy(policy, "llm", "custom")));
 
-  return { cloud, local, byok, selfHosted };
+  return { local, byok, selfHosted };
 }
 
 export function hasAvailableOnboardingSetup(availability: OnboardingSetupAvailability): boolean {

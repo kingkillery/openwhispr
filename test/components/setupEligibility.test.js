@@ -93,7 +93,6 @@ test("availability reports no setup when policy permits no onboarding mode", asy
 
   const result = await availability(policy);
   assert.deepEqual(result, {
-    cloud: false,
     local: false,
     byok: false,
     selfHosted: false,
@@ -116,7 +115,6 @@ test("dictation-only policies ignore LLM availability when the agent is disabled
 
   // Only Local can skip the assistant: its step shows the blocked notice and a Skip.
   assert.deepEqual(await availability(policy, { agentAllowed: true }), {
-    cloud: false,
     local: true,
     byok: false,
     selfHosted: false,
@@ -124,7 +122,6 @@ test("dictation-only policies ignore LLM availability when the agent is disabled
 
   const result = await availability(policy, { agentAllowed: false });
   assert.deepEqual(result, {
-    cloud: true,
     local: true,
     byok: true,
     selfHosted: true,
@@ -289,7 +286,7 @@ test("a device that can't run Parakeet then loses a Parakeet-only Local", async 
   assert.equal(step.explainsLocal(), true, "the member learns why no setup is left");
 });
 
-test("a Local card the policy took away is explained beside the setups that remain", async (t) => {
+test("a policy that leaves only retired hosted processing explains that no setup is available", async (t) => {
   const step = await renderSetupChoice(
     t,
     managedPolicy({
@@ -299,7 +296,7 @@ test("a Local card the policy took away is explained beside the setups that rema
     Promise.resolve({ supported: true })
   );
   assert.equal(step.localCard(), false);
-  assert.equal(step.unavailable(), false);
+  assert.equal(step.unavailable(), true);
   assert.equal(step.explainsLocal(), true);
 });
 

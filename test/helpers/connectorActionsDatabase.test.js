@@ -24,7 +24,17 @@ Module._load = function patchedLoad(request, parent, isMain) {
 process.env.NODE_ENV = "test";
 
 const DatabaseManager = require("../../src/helpers/database.js");
-const { createActionLog } = require("../../src/helpers/connectors/actionLog.js");
+
+// Connectors were removed, but the receipts table and the database methods
+// that read and write it stay for profiles that already hold receipts.
+const createActionLog = (databaseManager) => ({
+  insert: (row) => databaseManager.insertConnectorAction(row),
+  update: (id, patch, fromState) =>
+    databaseManager.updateConnectorActionState(id, patch, fromState ?? null),
+  listRecent: (connector, limit, accountId) =>
+    databaseManager.listRecentConnectorActions(connector, limit, accountId ?? null),
+  reconcileInterrupted: () => databaseManager.reconcileInterruptedConnectorActions(),
+});
 
 function isNativeBindingUnavailable(error) {
   const message = String(error?.message || error);

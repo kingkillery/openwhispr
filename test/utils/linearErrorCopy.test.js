@@ -38,40 +38,14 @@ const connectorsIn = (locale) =>
 
 let connectorErrorText;
 let i18n;
-let LINEAR_ERROR_CODES;
 
 test.before(async () => {
-  const [copy, i18nModule, connector] = await Promise.all([
+  const [copy, i18nModule] = await Promise.all([
     import("../../src/utils/connectorErrorCopy.ts"),
     import("../../src/i18n.ts"),
-    import("../../src/helpers/connectors/linearConnector.js"),
   ]);
   ({ connectorErrorText } = copy);
   i18n = i18nModule.default.default ?? i18nModule.default;
-  ({ LINEAR_ERROR_CODES } = connector);
-});
-
-test("every code the Linear connector returns has Linear's own card and tool-step copy, in every locale", () => {
-  const codes = [...LINEAR_ERROR_CODES, "generic"];
-  assert.ok(LINEAR_ERROR_CODES.length >= 17, "the connector's list is the source of truth");
-  for (const locale of LOCALES) {
-    const connectors = connectorsIn(locale);
-    for (const scope of ["approval", "toolStatus"]) {
-      const own = connectors[scope].errors.linear;
-      assert.ok(own, `${locale}: connectors.${scope}.errors.linear`);
-      for (const code of codes) {
-        const text = own[code];
-        assert.equal(typeof text, "string", `${locale}: ${scope}.errors.linear.${code}`);
-        assert.match(text, /Linear/, `${locale}: ${scope}.errors.linear.${code} names Linear`);
-        assert.doesNotMatch(text, /Slack/, `${locale}: ${scope}.errors.linear.${code}`);
-      }
-      assert.deepEqual(
-        Object.keys(own).sort(),
-        [...codes].sort(),
-        `${locale}: ${scope}.errors.linear has exactly the connector's codes`
-      );
-    }
-  }
 });
 
 test("none of the six shared codes falls back to Slack's wording for Linear (foundation §5.5)", () => {
